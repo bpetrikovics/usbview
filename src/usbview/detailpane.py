@@ -198,7 +198,7 @@ class DetailPane(QWidget):
         card_grid.setSpacing(6)
         card_grid.setColumnStretch(1, 1)
         _kv_grid(card_grid, [
-            ("Name", dev.name),
+            ("Device path", dev.name),
             ("Product", dev.product),
             ("Manufacturer", dev.manufacturer),
             (
