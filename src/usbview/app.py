@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QStatusBar,
 )
 from PySide6.QtGui import QIcon
-from PySide6.QtCore import Qt, QSize, QTimer
+from PySide6.QtCore import Qt, QSize, QTimer, QSocketNotifier
 
 from .topology import scan_devices
 from .model import Topology
@@ -199,10 +199,9 @@ class UsbViewWindow(QMainWindow):
             return
 
         self._scan()
-        # Poll for changes every 500ms; coalesce rapid events.
-        self._watch_timer = QTimer(self)
-        self._watch_timer.timeout.connect(self._poll_watcher)
-        self._watch_timer.start(500)
+        # Use Qt's socket notifier to react to inotify events.
+        self._notifier = QSocketNotifier(self._watcher.fileno(), QSocketNotifier.Read, self)
+        self._notifier.activated.connect(self._on_watcher_activated)
 
     def _scan(self) -> None:
         """Scan sysfs and update the tree."""
@@ -261,10 +260,10 @@ class UsbViewWindow(QMainWindow):
             self._selected_device = self._topology.devices[name]
             self._detail_pane.set_device(self._selected_device)
 
-    def _poll_watcher(self) -> None:
-        """Poll the inotify watcher for topology changes."""
-        if self._watcher and self._watcher.poll(timeout=0):
-            # Topology changed; rescan.
+    def _on_watcher_activated(self) -> None:
+        """React to inotify events: rescan the topology."""
+        if self._watcher:
+            self._watcher.poll(timeout=0)
             self._scan()
 
 
