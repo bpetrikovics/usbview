@@ -66,9 +66,11 @@ class NodeItem(QGraphicsItem):
         base = pal.color(pal.ColorRole.Window)
         text = pal.color(pal.ColorRole.WindowText)
 
-        # Card body
-        painter.setPen(QPen(base.darker(160), 1))
-        painter.setBrush(pal.color(pal.ColorRole.Base))
+        # Card body: use a lighter border and background for dark themes
+        border = base.lighter(180) if base.lightness() < 128 else base.darker(130)
+        painter.setPen(QPen(border, 1.5))
+        bg = base.lighter(115) if base.lightness() < 128 else pal.color(pal.ColorRole.Base)
+        painter.setBrush(bg)
         painter.drawRoundedRect(self._rect, 8, 8)
 
         # Kind accent strip on the left edge
@@ -128,7 +130,7 @@ class TopologyGraphView(QGraphicsView):
         self.setScene(self._scene)
         self.setRenderHint(QPainter.Antialiasing)
         self.setRenderHint(QPainter.TextAntialiasing)
-        self.setDragMode(QGraphicsView.RubberBandDrag)
+        self.setDragMode(QGraphicsView.ScrollHandDrag)  # Allow dragging the view
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
         # name -> the device this node stands for, for explicit hit tests.
         self._hit_boxes: list[tuple[QRectF, str]] = []
@@ -189,7 +191,13 @@ class TopologyGraphView(QGraphicsView):
 
         # Draw connections first and keep them behind the nodes, so a
         # click on a node never lands on an edge path instead.
-        line_pen = QPen(pal.color(pal.ColorRole.Mid).darker(120), 1.5)
+        # Use a brighter line color for better contrast on dark themes.
+        line_color = pal.color(pal.ColorRole.Mid)
+        if line_color.lightness() < 128:
+            line_color = line_color.lighter(200)  # Dark theme: use much lighter lines
+        else:
+            line_color = line_color.darker(120)   # Light theme: keep current behavior
+        line_pen = QPen(line_color, 2.0)
         for root in roots:
             self._draw_edges(root, children, positions, line_pen)
 
