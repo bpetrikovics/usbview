@@ -181,6 +181,7 @@ class UsbViewWindow(QMainWindow):
 
         # Tab 2: Graph view (new)
         self._graph_view = TopologyGraphView()
+        self._graph_view.device_clicked.connect(self._on_graph_clicked)
 
         # Add tabs
         self._tab_widget.addTab(tree_widget, "Tree View")
@@ -277,6 +278,28 @@ class UsbViewWindow(QMainWindow):
         if name in self._topology.devices:
             self._selected_device = self._topology.devices[name]
             self._detail_pane.set_device(self._selected_device)
+
+    def _on_graph_clicked(self, name: str) -> None:
+        """A graph node was clicked: select it in the tree and show details."""
+        if name not in self._topology.devices:
+            return
+        # Find and select the matching tree item.
+        for i in range(self._tree.topLevelItemCount()):
+            item = self._tree.topLevelItem(i)
+            found = self._find_tree_item(item, name)
+            if found is not None:
+                self._tree.setCurrentItem(found)
+                return
+
+    @staticmethod
+    def _find_tree_item(item, name: str):
+        if item.data(0, Qt.UserRole) == name:
+            return item
+        for i in range(item.childCount()):
+            found = UsbViewWindow._find_tree_item(item.child(i), name)
+            if found is not None:
+                return found
+        return None
 
     def _on_watcher_activated(self) -> None:
         """React to inotify events: rescan the topology."""

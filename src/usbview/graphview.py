@@ -1,7 +1,8 @@
-"""Interactive graph view of the USB topology (Option 4: Hybrid).
+"""Interactive graph view of the USB topology.
 
-Combines hierarchical tree layout with visual bus connections,
-interactive nodes, and an info panel for selected devices.
+Renders the device forest as a left-to-right tree: each device is a
+card, each bus a connection line. Palette-derived colours so the view
+follows the system theme. Clicking a node selects that device.
 """
 
 from __future__ import annotations
@@ -10,230 +11,219 @@ from PySide6.QtWidgets import (
     QGraphicsView,
     QGraphicsScene,
     QGraphicsItem,
-    QGraphicsRectItem,
-    QGraphicsEllipseItem,
-    QGraphicsTextItem,
-    QGraphicsLineItem,
-    QWidget,
-    QVBoxLayout,
-    QHBoxLayout,
-    QLabel,
-    QFrame,
 )
-from PySide6.QtGui import (
-    QPainter,
-    QColor,
-    QPen,
-    QBrush,
-    QFont,
-    QPolygonF,
-    QPen,
-)
-from PySide6.QtCore import Qt, QPointF, QRectF
-import math
+from PySide6.QtGui import QPainter, QColor, QPen, QFont, QFontMetricsF, QPainterPath
+from PySide6.QtCore import Qt, QPointF, QRectF, Signal
+
+# ---------------------------------------------------------------------------
+# Layout constants
+# ---------------------------------------------------------------------------
+
+NODE_W = 200
+NODE_H = 48
+H_GAP = 90  # horizontal gap between a node and its children
+V_GAP = 14  # vertical gap between sibling subtrees
 
 
-class DeviceNode(QGraphicsRectItem):
-    """A device node in the graph (rounded rectangle with device info)."""
+def _elide(fm: QFontMetricsF, text: str, width: float) -> str:
+    return fm.elidedText(text, Qt.ElideRight, width)
 
-    def __init__(self, device, x: float, y: float, width: float = 180, height: float = 60):
-        super().__init__(0, 0, width, height)
-        self.device = device
-        self.setPos(x, y)
 
-        # Style based on device type
-        if device.name.startswith("usb"):
-            # Root hub: hexagonal shape, blue
-            self.setBrush(QBrush(QColor("#007acc")))
-            self.setPen(QPen(QColor("#005a9e"), 2))
-        elif device.kind == "wireless":
-            self.setBrush(QBrush(QColor("#4caf50")))
-            self.setPen(QPen(QColor("#388e3c"), 2))
-        elif device.kind == "mass storage":
-            self.setBrush(QBrush(QColor("#ff9800")))
-            self.setPen(QPen(QColor("#f57c00"), 2))
-        elif device.kind == "HID input device" or device.kind == "HID interface":
-            self.setBrush(QBrush(QColor("#2196f3")))
-            self.setPen(QPen(QColor("#1976d2"), 2))
-        elif device.kind == "audio":
-            self.setBrush(QBrush(QColor("#9c27b0")))
-            self.setPen(QPen(QColor("#7b1fa2"), 2))
-        else:
-            # Default: gray
-            self.setBrush(QBrush(QColor("#757575")))
-            self.setPen(QPen(QColor("#616161"), 2))
+class NodeItem(QGraphicsItem):
+    """A rounded card showing one device, with a kind accent colour."""
 
-        # Add device info text
-        label = QGraphicsTextItem(self)
-        if device.product:
-            text = f"{device.name}\n{device.product}"
-        else:
-            text = device.name
-        label.setPlainText(text)
-        label.setDefaultTextColor(QColor("white"))
-        label.setFont(QFont("Arial", 10, QFont.Bold))
+    def __init__(self, name: str, dev, accent: QColor):
+        super().__init__()
+        self._name = name
+        self._dev = dev
+        self._accent = accent
+        self._rect = QRectF(0, 0, NODE_W, NODE_H)
 
-        # Center the text
-        text_rect = label.boundingRect()
-        label.setPos(
-            (width - text_rect.width()) / 2,
-            (height - text_rect.height()) / 2
+        title = dev.product or name
+        sub = dev.name
+        if dev.speed is not None:
+            if dev.speed >= 1000:
+                speed = f"{dev.speed / 1000:g} Gbit/s"
+            else:
+                speed = f"{dev.speed:g} Mbit/s"
+            sub = f"{dev.name} · {speed}"
+        self._title = title
+        self._sub = sub
+
+        self._title_font = QFont()
+        self._title_font.setPointSize(10)
+        self._title_font.setBold(True)
+        self._sub_font = QFont()
+        self._sub_font.setPointSize(8)
+
+    def boundingRect(self) -> QRectF:
+        return self._rect
+
+    def paint(self, painter, option, widget=None):
+        from PySide6.QtWidgets import QApplication
+
+        pal = QApplication.palette()
+        base = pal.color(pal.ColorRole.Window)
+        text = pal.color(pal.ColorRole.WindowText)
+
+        # Card body
+        painter.setPen(QPen(base.darker(160), 1))
+        painter.setBrush(pal.color(pal.ColorRole.Base))
+        painter.drawRoundedRect(self._rect, 8, 8)
+
+        # Kind accent strip on the left edge
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(self._accent)
+        painter.drawRoundedRect(QRectF(0, 0, 5, NODE_H), 2, 2)
+        painter.setBrush(pal.color(pal.ColorRole.Base))
+        painter.drawRect(QRectF(5, 1, NODE_W - 6, NODE_H - 2))
+
+        # Text
+        painter.setPen(text)
+        fm_t = QFontMetricsF(self._title_font)
+        fm_s = QFontMetricsF(self._sub_font)
+        x = 14
+        w = NODE_W - x - 8
+        painter.setFont(self._title_font)
+        painter.drawText(
+            QRectF(x, 7, w, fm_t.height()),
+            Qt.AlignLeft | Qt.AlignVCenter,
+            _elide(fm_t, self._title, w),
+        )
+        painter.setFont(self._sub_font)
+        painter.setPen(text.darker(130))
+        painter.drawText(
+            QRectF(x, 7 + fm_t.height(), w, fm_s.height()),
+            Qt.AlignLeft | Qt.AlignVCenter,
+            _elide(fm_s, self._sub, w),
         )
 
-        # Add speed info if available
-        if device.speed is not None:
-            speed_label = QGraphicsTextItem(self)
-            if device.speed >= 1000:
-                speed_text = f"{int(device.speed / 1000)} GBit"
-            else:
-                speed_text = f"{int(device.speed)} MBit"
-            speed_label.setPlainText(speed_text)
-            speed_label.setDefaultTextColor(QColor("white"))
-            speed_label.setFont(QFont("Arial", 8))
-            speed_label.setPos(10, height - 20)
 
-    def mousePressEvent(self, event):
-        """Handle click events for selection."""
-        if event.button() == Qt.LeftButton:
-            # Emit signal for selection
-            if hasattr(self, 'scene') and self.scene():
-                if hasattr(self.scene(), 'select_device'):
-                    self.scene().select_device(self.device)
-        super().mousePressEvent(event)
-
-
-class BusConnection(QGraphicsLineItem):
-    """A bus connection line with optional bus indicator."""
-
-    def __init__(self, x1: float, y1: float, x2: float, y2: float, color: str = "#007acc"):
-        super().__init__(x1, y1, x2, y2)
-        self.setPen(QPen(QColor(color), 3))
-        self.setZValue(-1)  # Draw behind nodes
-
-
-class TopologyGraphScene(QGraphicsScene):
-    """Scene for the topology graph with interactive features."""
-
-    def __init__(self):
-        super().__init__()
-        self.selected_device = None
-        self.device_nodes = {}  # Map device name to node
-
-    def select_device(self, device):
-        """Called when a device node is clicked."""
-        self.selected_device = device
-        # Emit signal for info panel update
-        if hasattr(self, 'device_selected'):
-            self.device_selected.emit(device)
-
-    def add_device_node(self, device, x: float, y: float):
-        """Add a device node at the specified position."""
-        node = DeviceNode(device, x, y)
-        self.addItem(node)
-        self.device_nodes[device.name] = node
-        return node
-
-    def add_connection(self, x1: float, y1: float, x2: float, y2: float, color: str = "#007acc"):
-        """Add a bus connection between two points."""
-        connection = BusConnection(x1, y1, x2, y2, color)
-        self.addItem(connection)
-        return connection
+def _accent_for(name: str, dev, pal) -> QColor:
+    """Accent colour for a node: blue for controllers, kind colour else."""
+    if name.startswith("usb"):
+        return QColor(66, 133, 244)  # blue: root hub / controller
+    kind = dev.kind or ""
+    if kind == "wireless":
+        return QColor(52, 168, 83)
+    if kind == "mass storage":
+        return QColor(244, 180, 0)
+    if kind in ("keyboard", "HID input device"):
+        return QColor(66, 133, 244)
+    if kind == "audio":
+        return QColor(161, 102, 229)
+    if kind == "image":
+        return QColor(234, 67, 53)
+    return pal.color(pal.ColorRole.Mid).darker(110)
 
 
 class TopologyGraphView(QGraphicsView):
-    """Interactive graph view of the USB topology."""
+    """Left-to-right tree of the USB device forest."""
+
+    device_clicked = Signal(str)  # emits the sysfs device name
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.scene = TopologyGraphScene()
-        self.setScene(self.scene)
+        self._scene = QGraphicsScene(self)
+        self.setScene(self._scene)
         self.setRenderHint(QPainter.Antialiasing)
         self.setRenderHint(QPainter.TextAntialiasing)
-        self.setDragMode(QGraphicsView.ScrollHandDrag)
-        self.setZoomMode(QGraphicsView.OverrideWheelZoom)
+        self.setDragMode(QGraphicsView.RubberBandDrag)
+        self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
 
-    def build_topology(self, topology):
-        """Build the topology graph from the current topology."""
-        self.scene.clear()
-        self.scene.device_nodes.clear()
+    # -- zoom with the mouse wheel -----------------------------------------
 
+    def wheelEvent(self, event):
+        factor = 1.25 if event.angleDelta().y() > 0 else 1 / 1.25
+        self.scale(factor, factor)
+
+    # -- scene construction -------------------------------------------------
+
+    def build_topology(self, topology) -> None:
+        self._scene.clear()
         if not topology or not topology.devices:
             return
 
-        # Layout parameters
-        node_width = 180
-        node_height = 60
-        horizontal_spacing = 200
-        vertical_spacing = 100
+        pal = self.palette()
 
-        # Calculate positions (simple hierarchical layout)
-        levels = {}  # Level -> list of devices
-        for name, dev in topology.devices.items():
-            # Determine level based on parent
-            if dev.parent is None:
-                level = 0
+        # Build the child map. A device whose parent is not in the
+        # topology (or is missing) is treated as a root.
+        children: dict[str | None, list[str]] = {}
+        for name in topology.walk():
+            dev = topology.devices[name]
+            parent = dev.parent if dev.parent in topology.devices else None
+            children.setdefault(parent, []).append(name)
+
+        # Subtree height for every device, computed bottom-up by
+        # processing the pre-order walk in reverse (children first).
+        heights: dict[str, float] = {}
+        for name in reversed(topology.walk()):
+            kids = children.get(name, [])
+            if not kids:
+                heights[name] = NODE_H
             else:
-                # Find parent's level
-                parent_level = 0
-                if dev.parent in topology.devices:
-                    parent = topology.devices[dev.parent]
-                    # Recursively find parent's level
-                    def get_level(device, visited=None):
-                        if visited is None:
-                            visited = set()
-                        if device.name in visited:
-                            return 0
-                        visited.add(device.name)
-                        if device.parent is None:
-                            return 0
-                        parent = topology.devices.get(device.parent)
-                        if parent:
-                            return 1 + get_level(parent, visited)
-                        return 0
-                    level = get_level(dev)
-                else:
-                    level = 0
+                total = sum(heights[k] for k in kids) + V_GAP * (len(kids) - 1)
+                heights[name] = max(NODE_H, total)
 
-            if level not in levels:
-                levels[level] = []
-            levels[level].append(dev)
+        # Position each node: x by depth, y centred within its subtree.
+        positions: dict[str, QPointF] = {}
 
-        # Position devices
-        y_offset = 50
-        for level in sorted(levels.keys()):
-            devices = levels[level]
-            x_offset = 50 + (level * horizontal_spacing)
+        def place(name: str, depth: int, y_top: float) -> None:
+            positions[name] = QPointF(depth * (NODE_W + H_GAP), y_top)
+            kids = children.get(name, [])
+            if kids:
+                # Centre the children block within this subtree's height.
+                block = sum(heights[k] for k in kids) + V_GAP * (len(kids) - 1)
+                y = y_top + (heights[name] - block) / 2
+                for k in kids:
+                    place(k, depth + 1, y)
+                    y += heights[k] + V_GAP
 
-            for i, dev in enumerate(devices):
-                x = x_offset
-                y = y_offset + (i * (node_height + vertical_spacing))
+        roots = children.get(None, [])
+        y = 0.0
+        for root in roots:
+            place(root, 0, y)
+            y += heights[root] + V_GAP * 2
 
-                # Add node
-                self.scene.add_device_node(dev, x, y)
+        # Draw connections first (behind the nodes).
+        line_pen = QPen(pal.color(pal.ColorRole.Mid).darker(120), 1.5)
+        for root in roots:
+            self._draw_edges(root, children, positions, line_pen)
 
-                # Add connection to parent if exists
-                if dev.parent and dev.parent in topology.devices:
-                    parent = topology.devices[dev.parent]
-                    if parent.name in self.scene.device_nodes:
-                        parent_node = self.scene.device_nodes[parent.name]
-                        child_node = self.scene.device_nodes[dev.name]
+        # Draw the nodes.
+        for name, pos in positions.items():
+            dev = topology.devices[name]
+            item = NodeItem(name, dev, _accent_for(name, dev, pal))
+            item.setPos(pos)
+            item.setData(0, name)  # for hit-testing / selection
+            self._scene.addItem(item)
 
-                        # Connect from parent's bottom to child's top
-                        parent_x = parent_node.pos().x() + node_width / 2
-                        parent_y = parent_node.pos().y() + node_height
-                        child_x = child_node.pos().x() + node_width / 2
-                        child_y = child_node.pos().y()
+        if not self._scene.itemsBoundingRect().isEmpty():
+            self.fitInView(self._scene.itemsBoundingRect().adjusted(
+                -20, -20, 20, 20), Qt.KeepAspectRatio)
 
-                        # Determine color based on parent's type
-                        if parent.name.startswith("usb"):
-                            color = "#007acc"  # Blue for root hubs
-                        else:
-                            color = "#999999"  # Gray for other connections
+    def _draw_edges(self, name, children, positions, line_pen) -> None:
+        pos = positions[name]
+        src = QPointF(pos.x() + NODE_W, pos.y() + NODE_H / 2)
+        for kid in children.get(name, []):
+            kpos = positions[kid]
+            dst = QPointF(kpos.x(), kpos.y() + NODE_H / 2)
+            # Orthogonal elbow: right, then down, then right.
+            mid_x = (src.x() + dst.x()) / 2
+            path = QPainterPath()
+            path.moveTo(src)
+            path.lineTo(QPointF(mid_x, src.y()))
+            path.lineTo(QPointF(mid_x, dst.y()))
+            path.lineTo(dst)
+            self._scene.addPath(path, line_pen)
+            self._draw_edges(kid, children, positions, line_pen)
 
-                        self.scene.add_connection(parent_x, parent_y, child_x, child_y, color)
+    # -- selection ----------------------------------------------------------
 
-            y_offset += (node_height + vertical_spacing) * len(devices)
-
-        # Center the view
-        if self.scene.items():
-            self.fitInView(self.scene.itemsBoundingRect(), Qt.KeepAspectRatio)
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            item = self.itemAt(event.position())
+            if item is not None and item.data(0) is not None:
+                self.device_clicked.emit(item.data(0))
+                return
+        super().mousePressEvent(event)
