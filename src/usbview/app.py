@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
     QVBoxLayout,
     QStatusBar,
+    QTabWidget,
 )
 from PySide6.QtGui import QIcon
 from PySide6.QtCore import Qt, QSize, QTimer, QThread, Signal
@@ -28,6 +29,7 @@ from .model import Topology
 from .config import load_config
 from .detailpane import DetailPane
 from .watcher import UsbWatcher
+from .graphview import TopologyGraphView
 
 _ICON_DIR = Path(__file__).parent / "icons"
 
@@ -161,9 +163,10 @@ class UsbViewWindow(QMainWindow):
         self._topology = Topology()
         self._selected_device = None
 
-        splitter = QSplitter(Qt.Horizontal)
+        # Create tabbed interface
+        self._tab_widget = QTabWidget()
 
-        # Tree panel
+        # Tab 1: Tree view (existing)
         tree_widget = QWidget()
         tree_layout = QVBoxLayout(tree_widget)
         tree_layout.setContentsMargins(0, 0, 0, 0)
@@ -175,7 +178,17 @@ class UsbViewWindow(QMainWindow):
         self._tree.setIndentation(24)
         self._tree.setIconSize(QSize(20, 20))
         tree_layout.addWidget(self._tree)
-        splitter.addWidget(tree_widget)
+
+        # Tab 2: Graph view (new)
+        self._graph_view = TopologyGraphView()
+
+        # Add tabs
+        self._tab_widget.addTab(tree_widget, "Tree View")
+        self._tab_widget.addTab(self._graph_view, "Graph View")
+
+        # Create a splitter for the tree and details
+        splitter = QSplitter(Qt.Horizontal)
+        splitter.addWidget(self._tab_widget)
 
         # Details panel
         self._detail_pane = DetailPane()
@@ -248,6 +261,10 @@ class UsbViewWindow(QMainWindow):
                 self._tree.addTopLevelItem(items[name])
 
         self._tree.expandAll()
+
+        # Update the graph view
+        if hasattr(self, '_graph_view'):
+            self._graph_view.build_topology(self._topology)
 
     def _on_selection_changed(self) -> None:
         """Update the details pane when selection changes."""
