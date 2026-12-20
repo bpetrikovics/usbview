@@ -54,8 +54,31 @@ def _read(path: Path) -> str | None:
     return value if value else None
 
 
-def _read_driver(dev_dir: Path) -> str | None:
-    """Bound kernel driver, from the driver symlink."""
+def _read_driver(dev_dir: Path, devices_dir: Path) -> str | None:
+    """Bound kernel driver, from the first interface's driver symlink.
+
+    The device-level driver symlink always points to "usb" (the USB
+    core bus driver). The real function drivers (btusb, hub, usb-storage,
+    xhci_hcd, r8152, ...) are bound at the interface level, at the
+    sibling sysfs path "<dev>:<n>". Prefer that; fall back to the
+    device-level driver when no interface driver is available.
+    """
+    # Look for interface entries "<name>:<n>" in the devices directory.
+    prefix = dev_dir.name + ":"
+    # Find the first interface with a driver link.
+    for entry in sorted(os.listdir(devices_dir)):
+        if not entry.startswith(prefix):
+            continue
+        # Check if it's an interface (has a colon after the prefix).
+        if ":" in entry[len(prefix):]:
+            continue
+        iface_dir = devices_dir / entry
+        link = iface_dir / "driver"
+        try:
+            return os.path.basename(os.readlink(link))
+        except OSError:
+            continue
+    # Fallback: device-level driver (always "usb" for most devices).
     link = dev_dir / "driver"
     try:
         return os.path.basename(os.readlink(link))
@@ -154,7 +177,7 @@ def scan_devices(devices_dir: Path) -> Topology:
             devnum=devnum,
             removable=attrs["removable"],
             port=attrs["port"],
-            driver=_read_driver(devices_dir / name),
+            driver=_read_driver(devices_dir / name, devices_dir),
             authorized=attrs["authorized"],
             serial=attrs["serial"],
         )
