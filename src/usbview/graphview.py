@@ -63,13 +63,21 @@ class NodeItem(QGraphicsItem):
         from PySide6.QtWidgets import QApplication
 
         pal = QApplication.palette()
-        base = pal.color(pal.ColorRole.Window)
+        window = pal.color(pal.ColorRole.Window)
         text = pal.color(pal.ColorRole.WindowText)
 
-        # Card body: use a lighter border and background for dark themes
-        border = base.lighter(180) if base.lightness() < 128 else base.darker(130)
+        # Card body: use a contrasting background that stands out
+        # On dark themes: use a slightly lighter background
+        # On light themes: use a slightly darker background
+        is_dark = window.lightness() < 128
+        if is_dark:
+            bg = window.lighter(140)  # Lighter than window for dark themes
+            border = window.lighter(220)  # Even lighter for borders
+        else:
+            bg = window.darker(120)  # Darker than window for light themes
+            border = window.darker(160)
+        
         painter.setPen(QPen(border, 1.5))
-        bg = base.lighter(115) if base.lightness() < 128 else pal.color(pal.ColorRole.Base)
         painter.setBrush(bg)
         painter.drawRoundedRect(self._rect, 8, 8)
 
