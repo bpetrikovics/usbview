@@ -72,14 +72,17 @@ def _kv_grid(parent_layout: QGridLayout, pairs: list[tuple[str, str]],
              bold_value: bool = False) -> None:
     """Add label/value rows to a grid layout.
 
-    No hard-coded colors: the widget palette (which follows the
-    desktop theme, light or dark) provides readable text contrast.
+    Labels use palette default color. Values use bold if requested.
+    No hard-coded colors: rely on the widget palette (which follows
+    the desktop theme, light or dark) for readable text contrast.
     """
     row = 0
     for label, value in pairs:
         if value is None or value == "":
             continue
         lbl = QLabel(label)
+        # Ensure labels have adequate contrast against the card background
+        lbl.setStyleSheet("font-weight: normal;")
         val = QLabel(str(value))
         if bold_value:
             val.setStyleSheet("font-weight: bold;")
@@ -189,7 +192,7 @@ class DetailPane(QWidget):
         card = QFrame()
         card.setFrameShape(QFrame.StyledPanel)
         card.setStyleSheet(
-            "QFrame { background-color: rgba(128, 128, 128, 0.1); "
+            "QFrame { background-color: rgba(128, 128, 128, 0.15); "
             "border-radius: 8px; }"
         )
         card_grid = QGridLayout(card)
@@ -222,7 +225,7 @@ class DetailPane(QWidget):
         tech = QFrame()
         tech.setFrameShape(QFrame.StyledPanel)
         tech.setStyleSheet(
-            "QFrame { background-color: rgba(128, 128, 128, 0.08); "
+            "QFrame { background-color: rgba(128, 128, 128, 0.12); "
             "border-radius: 8px; }"
         )
         tech_grid = QGridLayout(tech)
