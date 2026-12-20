@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QStatusBar,
 )
 from PySide6.QtGui import QIcon
-from PySide6.QtCore import Qt, QSize, QTimer, QSocketNotifier
+from PySide6.QtCore import Qt, QSize, QTimer, QThread, Signal
 
 from .topology import scan_devices
 from .model import Topology
@@ -199,9 +199,10 @@ class UsbViewWindow(QMainWindow):
             return
 
         self._scan()
-        # Use Qt's socket notifier to react to inotify events.
-        self._notifier = QSocketNotifier(self._watcher.fileno(), QSocketNotifier.Read, self)
-        self._notifier.activated.connect(self._on_watcher_activated)
+        # Start a thread to watch for inotify events.
+        self._watch_thread = _WatcherThread(self._watcher)
+        self._watch_thread.changed.connect(self._scan)
+        self._watch_thread.start()
 
     def _scan(self) -> None:
         """Scan sysfs and update the tree."""
@@ -265,6 +266,31 @@ class UsbViewWindow(QMainWindow):
         if self._watcher:
             self._watcher.poll(timeout=0)
             self._scan()
+
+
+class _WatcherThread(QThread):
+    """Background thread that watches for USB topology changes."""
+
+    changed = Signal()
+
+    def __init__(self, watcher: UsbWatcher, parent=None):
+        super().__init__(parent)
+        self._watcher = watcher
+        self._running = True
+
+    def run(self):
+        """Run the watcher loop in a background thread."""
+        while self._running:
+            # Block until a change occurs (no timeout).
+            self._watcher.poll(timeout=1.0)
+            if not self._running:
+                break
+            self.changed.emit()
+
+    def stop(self):
+        """Stop the watcher thread."""
+        self._running = False
+        self.wait()
 
 
 def run() -> None:
