@@ -70,40 +70,21 @@ def _generation_label(speed: float | None) -> str:
 
 def _kv_list(container: QWidget, pairs: list[tuple[str, str]],
              bold_value: bool = False) -> None:
-    """Add label/value rows as a vertical list with separator lines.
+    """Add label/value rows as a simple vertical list.
 
-    Labels use palette default color. Values use bold if requested.
-    Each row is separated by a thin darker line.
+    No separator lines, no per-row backgrounds — just clean rows
+    of text on the card's unified background.
     """
     layout = QVBoxLayout(container)
     layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(0)
+    layout.setSpacing(8)
 
-    for i, (label, value) in enumerate(pairs):
+    for label, value in pairs:
         if value is None or value == "":
             continue
-        # Add separator line before each row except the first
-        if i > 0:
-            separator = QFrame()
-            separator.setFrameShape(QFrame.HLine)
-            # Use a fixed darker color for visibility on any theme
-            separator.setStyleSheet(
-                "QFrame { border: none; border-top: 1px solid rgba(0, 0, 0, 0.2); }"
-            )
-            layout.addWidget(separator)
-
         row = QHBoxLayout()
-        row.setContentsMargins(0, 6, 0, 6)
         lbl = QLabel(label)
-        # Smaller font for labels
-        lbl_font = lbl.font()
-        lbl_font.setPointSize(10)
-        lbl.setFont(lbl_font)
         val = QLabel(str(value))
-        # Smaller font for values
-        val_font = val.font()
-        val_font.setPointSize(10)
-        val.setFont(val_font)
         if bold_value:
             val.setStyleSheet("font-weight: bold;")
         row.addWidget(lbl, 1)
@@ -208,12 +189,12 @@ class DetailPane(QWidget):
 
 
         # --- Identity card: key facts ---
-        # Unified card background with separator lines between fields.
+        # Lighter background than the window, no separator lines.
         card = QFrame()
         card.setFrameShape(QFrame.StyledPanel)
         card.setStyleSheet(
-            "QFrame { background-color: rgba(128, 128, 128, 0.2); "
-            "border-radius: 8px; padding: 8px; }"
+            "QFrame { background-color: rgba(128, 128, 128, 0.1); "
+            "border-radius: 8px; }"
         )
         # Root hubs (usb1, usb2, etc.) are the motherboard's USB
         # controllers, not "devices" in the user-facing sense. Use
@@ -235,13 +216,13 @@ class DetailPane(QWidget):
         ], bold_value=True)
         self._layout.addWidget(card)
 
-        # --- Technical details: compact list with separators ---
-        # Unified card background with separator lines between fields.
+        # --- Technical details: compact list, no separators ---
+        # Lighter background than the window, no separator lines.
         tech = QFrame()
         tech.setFrameShape(QFrame.StyledPanel)
         tech.setStyleSheet(
-            "QFrame { background-color: rgba(128, 128, 128, 0.15); "
-            "border-radius: 8px; padding: 8px; }"
+            "QFrame { background-color: rgba(128, 128, 128, 0.08); "
+            "border-radius: 8px; }"
         )
 
         bcd = None
