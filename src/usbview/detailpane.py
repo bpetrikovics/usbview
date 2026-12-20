@@ -1,7 +1,8 @@
 """Details pane for the selected device (G8, FR3, FR14).
 
 Card-based layout: header, identity card, technical details.
-No flat attribute lists — everything is visually organised.
+The pane is rebuilt from scratch on every selection — no stale
+widget references, no deleted-object crashes.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QFrame,
     QGridLayout,
+    QScrollArea,
 )
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
@@ -40,10 +42,27 @@ def _speed_badge_color(speed: float | None) -> str:
 def _speed_label(speed: float | None) -> str:
     """Human-readable speed label."""
     if speed is None:
-        return "unknown"
+        return "unknown speed"
     if speed >= 1000:
         return f"{int(speed / 1000)} GBit"
     return f"{int(speed)} MBit"
+
+
+def _kv_grid(parent_layout: QGridLayout, pairs: list[tuple[str, str]],
+             bold_value: bool = False) -> None:
+    """Add label/value rows to a grid layout."""
+    row = 0
+    for label, value in pairs:
+        if value is None or value == "":
+            continue
+        lbl = QLabel(label)
+        lbl.setStyleSheet("color: #666;")
+        val = QLabel(str(value))
+        if bold_value:
+            val.setStyleSheet("font-weight: bold;")
+        parent_layout.addWidget(lbl, row, 0)
+        parent_layout.addWidget(val, row, 1)
+        row += 1
 
 
 class DetailPane(QWidget):
@@ -51,173 +70,158 @@ class DetailPane(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._layout = QVBoxLayout(self)
+        self._outer = QVBoxLayout(self)
+        self._outer.setContentsMargins(0, 0, 0, 0)
+        self._outer.setSpacing(0)
+
+        # Wrap in a scroll area so tall content never clips.
+        self._scroll = QScrollArea()
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setFrameShape(QFrame.NoFrame)
+        self._outer.addWidget(self._scroll)
+
+        self._content = QWidget()
+        self._scroll.setWidget(self._content)
+        self._layout = QVBoxLayout(self._content)
         self._layout.setContentsMargins(16, 16, 16, 16)
         self._layout.setSpacing(16)
 
-        # Header: device name + kind icon
-        self._header_layout = QHBoxLayout()
-        self._header_layout.setSpacing(12)
-        self._title = QLabel("No device selected")
+        self.set_device(None)
+
+    def set_device(self, dev: UsbDevice | None) -> None:
+        """Rebuild the pane for the given device, or clear it."""
+        # Wipe everything; rebuild from scratch.
+        while self._layout.count():
+            item = self._layout.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+            child = item.layout()
+            if child is not None:
+                while child.count():
+                    ci = child.takeAt(0)
+                    if ci.widget() is not None:
+                        ci.widget().deleteLater()
+
+        if dev is None:
+            title = QLabel("No device selected")
+            font = QFont()
+            font.setPointSize(16)
+            font.setBold(True)
+            title.setFont(font)
+            title.setAlignment(Qt.AlignTop)
+            self._layout.addWidget(title)
+            self._layout.addStretch()
+            return
+
+        # --- Header: device name as a large title ---
+        title = QLabel(dev.product or dev.name)
         font = QFont()
         font.setPointSize(16)
         font.setBold(True)
-        self._title.setFont(font)
-        self._header_layout.addWidget(self._title)
-        self._header_layout.addStretch()
-        self._layout.addLayout(self._header_layout)
+        title.setFont(font)
+        title.setWordWrap(True)
+        self._layout.addWidget(title)
 
-        # Subtitle: product + manufacturer
-        self._subtitle = QLabel("")
-        self._subtitle.setWordWrap(True)
-        self._subtitle.setStyleSheet("color: #666; font-size: 13px;")
-        self._layout.addWidget(self._subtitle)
-
-        # Speed badge
-        self._badge_layout = QHBoxLayout()
-        self._badge_layout.setSpacing(8)
-        self._layout.addLayout(self._badge_layout)
-
-        # Identity card
-        self._identity_card = QFrame()
-        self._identity_card.setFrameShape(QFrame.StyledPanel)
-        self._identity_card.setStyleSheet("""
-            QFrame {
-                background-color: #f5f5f5;
-                border-radius: 8px;
-                padding: 12px;
-            }
-        """)
-        self._identity_layout = QGridLayout(self._identity_card)
-        self._identity_layout.setContentsMargins(12, 12, 12, 12)
-        self._identity_layout.setSpacing(8)
-        self._layout.addWidget(self._identity_card)
-
-        # Technical details (compact, two-column)
-        self._tech_frame = QFrame()
-        self._tech_frame.setFrameShape(QFrame.StyledPanel)
-        self._tech_frame.setStyleSheet("""
-            QFrame {
-                background-color: #fafafa;
-                border-radius: 8px;
-                padding: 8px;
-            }
-        """)
-        self._tech_layout = QGridLayout(self._tech_frame)
-        self._tech_layout.setContentsMargins(8, 8, 8, 8)
-        self._tech_layout.setSpacing(4)
-        self._layout.addWidget(self._tech_frame)
-
-        # Removable note (muted footnote)
-        self._removable_note = QLabel(
-            'Note: "Removable" describes removable media (card reader, '
-            'thumb drive), not whether the device is external. sysfs has '
-            'no internal/external signal.'
-        )
-        self._removable_note.setWordWrap(True)
-        self._removable_note.setStyleSheet("color: #999; font-size: 11px;")
-        self._layout.addWidget(self._removable_note)
-
-        self._layout.addStretch()
-
-    def set_device(self, dev: UsbDevice | None) -> None:
-        """Show details for the given device, or clear the pane."""
-        # Clear everything
-        while self._layout.count():
-            item = self._layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
-
-        if dev is None:
-            self._title.setText("No device selected")
-            self._subtitle.setText("")
-            return
-
-        # Header: device name
-        self._title.setText(f"{dev.product or dev.name}")
-
-        # Subtitle: product + manufacturer
+        # --- Subtitle: product + manufacturer ---
         subtitle_parts = []
-        if dev.product:
+        if dev.product and dev.product != dev.name:
             subtitle_parts.append(dev.product)
         if dev.manufacturer:
             subtitle_parts.append(dev.manufacturer)
-        self._subtitle.setText(" · ".join(subtitle_parts) if subtitle_parts else "")
+        if subtitle_parts:
+            subtitle = QLabel(" · ".join(subtitle_parts))
+            subtitle.setStyleSheet("color: #666; font-size: 13px;")
+            subtitle.setWordWrap(True)
+            self._layout.addWidget(subtitle)
 
-        # Speed badge
-        speed_text = _speed_label(dev.speed)
-        badge_color = _speed_badge_color(dev.speed)
-        badge = QLabel(f"USB speed: {speed_text}")
-        badge.setStyleSheet(f"""
-            QLabel {{
-                background-color: {badge_color};
-                color: white;
-                padding: 4px 8px;
-                border-radius: 4px;
-                font-weight: bold;
-            }}
-        """)
-        self._badge_layout.addWidget(badge)
-        self._badge_layout.addStretch()
-
-        # Identity card: key facts
-        row = 0
-        if dev.name:
-            self._identity_layout.addWidget(QLabel("Name:"), row, 0)
-            self._identity_layout.addWidget(QLabel(f"<b>{dev.name}</b>"), row, 1)
-            row += 1
-        if dev.product:
-            self._identity_layout.addWidget(QLabel("Product:"), row, 0)
-            self._identity_layout.addWidget(QLabel(f"<b>{dev.product}</b>"), row, 1)
-            row += 1
-        if dev.manufacturer:
-            self._identity_layout.addWidget(QLabel("Manufacturer:"), row, 0)
-            self._identity_layout.addWidget(QLabel(f"<b>{dev.manufacturer}</b>"), row, 1)
-            row += 1
-        if dev.id_vendor and dev.id_product:
-            self._identity_layout.addWidget(QLabel("VID:PID:"), row, 0)
-            self._identity_layout.addWidget(QLabel(f"<b>{dev.id_vendor}:{dev.id_product}</b>"), row, 1)
-            row += 1
-        if dev.serial:
-            self._identity_layout.addWidget(QLabel("Serial:"), row, 0)
-            self._identity_layout.addWidget(QLabel(f"<b>{dev.serial}</b>"), row, 1)
-            row += 1
-
-        # Technical details: compact two-column grid
-        tech_row = 0
+        # --- Speed badge: coloured pill ---
+        badge_row = QHBoxLayout()
+        badge_row.setSpacing(8)
+        badge = QLabel(f"  USB speed: {_speed_label(dev.speed)}  ")
+        badge.setStyleSheet(
+            f"QLabel {{ background-color: {_speed_badge_color(dev.speed)};"
+            " color: white; padding: 4px 6px; border-radius: 6px;"
+            " font-weight: bold; }"
+        )
+        badge_row.addWidget(badge)
         if dev.usb_type:
-            self._tech_layout.addWidget(QLabel("USB type:"), tech_row, 0)
-            self._tech_layout.addWidget(QLabel(dev.usb_type), tech_row, 1)
-            tech_row += 1
+            type_badge = QLabel(f"  {dev.usb_type}  ")
+            type_badge.setStyleSheet(
+                "QLabel { background-color: #607d8b; color: white;"
+                " padding: 4px 6px; border-radius: 6px; font-weight: bold; }"
+            )
+            badge_row.addWidget(type_badge)
+        badge_row.addStretch()
+        self._layout.addLayout(badge_row)
+
+        # --- Identity card: key facts ---
+        card = QFrame()
+        card.setFrameShape(QFrame.StyledPanel)
+        card.setStyleSheet(
+            "QFrame { background-color: #f0f2f4; border-radius: 8px; }"
+        )
+        card_grid = QGridLayout(card)
+        card_grid.setContentsMargins(14, 12, 14, 12)
+        card_grid.setSpacing(6)
+        card_grid.setColumnStretch(1, 1)
+        _kv_grid(card_grid, [
+            ("Name", dev.name),
+            ("Product", dev.product),
+            ("Manufacturer", dev.manufacturer),
+            (
+                "VID:PID",
+                f"{dev.id_vendor}:{dev.id_product}"
+                if dev.id_vendor and dev.id_product else None,
+            ),
+            ("Serial", dev.serial),
+        ], bold_value=True)
+        self._layout.addWidget(card)
+
+        # --- Technical details: compact two-column grid ---
+        tech = QFrame()
+        tech.setFrameShape(QFrame.StyledPanel)
+        tech.setStyleSheet(
+            "QFrame { background-color: #e8eaed; border-radius: 8px; }"
+        )
+        tech_grid = QGridLayout(tech)
+        tech_grid.setContentsMargins(12, 10, 12, 10)
+        tech_grid.setSpacing(3)
+        tech_grid.setColumnStretch(1, 1)
+
+        bcd = None
         if dev.bcd_usb:
-            self._tech_layout.addWidget(QLabel("bcdUSB:"), tech_row, 0)
-            self._tech_layout.addWidget(QLabel(dev.bcd_usb), tech_row, 1)
-            tech_row += 1
+            bcd = f"USB spec {dev.bcd_usb}"
+        class_str = None
         if dev.device_class:
-            self._tech_layout.addWidget(QLabel("Class:"), tech_row, 0)
-            self._tech_layout.addWidget(QLabel(f"{dev.device_class}/{dev.device_subclass}/{dev.device_protocol}"), tech_row, 1)
-            tech_row += 1
+            class_str = f"{dev.device_class}/{dev.device_subclass}/{dev.device_protocol}"
+        power = None
         if dev.max_power:
-            self._tech_layout.addWidget(QLabel("Max power:"), tech_row, 0)
-            self._tech_layout.addWidget(QLabel(f"{dev.max_power} mA (requested)"), tech_row, 1)
-            tech_row += 1
-        if dev.devnum:
-            self._tech_layout.addWidget(QLabel("Device #:"), tech_row, 0)
-            self._tech_layout.addWidget(QLabel(str(dev.devnum)), tech_row, 1)
-            tech_row += 1
-        if dev.removable:
-            self._tech_layout.addWidget(QLabel("Removable:"), tech_row, 0)
-            self._tech_layout.addWidget(QLabel(f"<b>{dev.removable}</b>"), tech_row, 1)
-            tech_row += 1
-        if dev.port:
-            self._tech_layout.addWidget(QLabel("Port:"), tech_row, 0)
-            self._tech_layout.addWidget(QLabel(dev.port), tech_row, 1)
-            tech_row += 1
-        if dev.driver:
-            self._tech_layout.addWidget(QLabel("Driver:"), tech_row, 0)
-            self._tech_layout.addWidget(QLabel(dev.driver), tech_row, 1)
-            tech_row += 1
-        if dev.authorized:
-            self._tech_layout.addWidget(QLabel("Authorized:"), tech_row, 0)
-            self._tech_layout.addWidget(QLabel(dev.authorized), tech_row, 1)
-            tech_row += 1
+            power = f"{dev.max_power} mA (requested, not measured)"
+
+        _kv_grid(tech_grid, [
+            ("Device number", str(dev.devnum) if dev.devnum is not None else None),
+            ("bcdUSB", bcd),
+            ("Class", class_str),
+            ("Max power", power),
+            ("Port", dev.port),
+            ("Driver", dev.driver),
+            ("Authorized", dev.authorized),
+            (
+                "Removable media",
+                dev.removable if dev.removable and dev.removable != "unknown" else None,
+            ),
+        ])
+        self._layout.addWidget(tech)
+
+        # --- Footnote: what "removable" means ---
+        note = QLabel(
+            '"Removable media" describes removable media (card readers, '
+            'thumb drives) — not whether the device is external. '
+            'sysfs has no internal/external signal.'
+        )
+        note.setWordWrap(True)
+        note.setStyleSheet("color: #999; font-size: 11px;")
+        self._layout.addWidget(note)
+
+        self._layout.addStretch()
