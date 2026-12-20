@@ -210,10 +210,7 @@ class UsbViewWindow(QMainWindow):
             item = QTreeWidgetItem()
             item.setText(0, _node_label(dev))
             item.setToolTip(0, _node_tooltip(dev))
-            # Use the speed/gauge icon for the tree, which shows the
-            # USB generation via the icon. The kind icon is still
-            # available in the details pane.
-            item.setIcon(0, _speed_icon(dev.speed))
+            item.setIcon(0, _kind_icon(dev.kind))
             item.setData(0, Qt.UserRole, name)
             items[name] = item
 
