@@ -175,7 +175,7 @@ class DetailPane(QWidget):
         if dev.device_class:
             attrs.append(("Class", f"{dev.device_class}/{dev.device_subclass}/{dev.device_protocol}"))
         if dev.max_power:
-            attrs.append(("Max power", f"{dev.max_power} mA (requested, not measured)"))
+            attrs.append(("Max power", f"{dev.max_power} (requested, not measured)"))
         if dev.port:
             attrs.append(("Port", dev.port))
         if dev.driver:
