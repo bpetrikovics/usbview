@@ -50,15 +50,19 @@ def _speed_label(speed: float | None) -> str:
 
 def _kv_grid(parent_layout: QGridLayout, pairs: list[tuple[str, str]],
              bold_value: bool = False) -> None:
-    """Add label/value rows to a grid layout."""
+    """Add label/value rows to a grid layout.
+
+    No hard-coded colors: the widget palette (which follows the
+    desktop theme, light or dark) provides readable text contrast.
+    """
     row = 0
     for label, value in pairs:
         if value is None or value == "":
             continue
         lbl = QLabel(label)
-        lbl.setStyleSheet("color: #000; font-weight: bold;")
         val = QLabel(str(value))
-        val.setStyleSheet("color: #000; font-weight: bold;" if bold_value else "color: #000;")
+        if bold_value:
+            val.setStyleSheet("font-weight: bold;")
         parent_layout.addWidget(lbl, row, 0)
         parent_layout.addWidget(val, row, 1)
         row += 1
@@ -130,7 +134,11 @@ class DetailPane(QWidget):
             subtitle_parts.append(dev.manufacturer)
         if subtitle_parts:
             subtitle = QLabel(" · ".join(subtitle_parts))
-            subtitle.setStyleSheet("color: #212121; font-size: 14px;")
+            # No color: palette default is readable on any theme.
+            # Slightly smaller than the title, normal contrast.
+            font = QFont()
+            font.setPointSize(11)
+            subtitle.setFont(font)
             subtitle.setWordWrap(True)
             self._layout.addWidget(subtitle)
 
@@ -155,11 +163,10 @@ class DetailPane(QWidget):
         self._layout.addLayout(badge_row)
 
         # --- Identity card: key facts ---
+        # No background color: rely on the frame + palette so the
+        # card works on both light and dark themes.
         card = QFrame()
         card.setFrameShape(QFrame.StyledPanel)
-        card.setStyleSheet(
-            "QFrame { background-color: #d0d2d6; border-radius: 8px; }"
-        )
         card_grid = QGridLayout(card)
         card_grid.setContentsMargins(14, 12, 14, 12)
         card_grid.setSpacing(6)
@@ -180,9 +187,6 @@ class DetailPane(QWidget):
         # --- Technical details: compact two-column grid ---
         tech = QFrame()
         tech.setFrameShape(QFrame.StyledPanel)
-        tech.setStyleSheet(
-            "QFrame { background-color: #c0c2c6; border-radius: 8px; }"
-        )
         tech_grid = QGridLayout(tech)
         tech_grid.setContentsMargins(12, 10, 12, 10)
         tech_grid.setSpacing(3)
@@ -214,13 +218,16 @@ class DetailPane(QWidget):
         self._layout.addWidget(tech)
 
         # --- Footnote: what "removable" means ---
+        # Palette default color, just smaller — readable on any theme.
         note = QLabel(
             '"Removable media" describes removable media (card readers, '
             'thumb drives) — not whether the device is external. '
             'sysfs has no internal/external signal.'
         )
         note.setWordWrap(True)
-        note.setStyleSheet("color: #555; font-size: 11px;")
+        note_font = QFont()
+        note_font.setPointSize(9)
+        note.setFont(note_font)
         self._layout.addWidget(note)
 
         self._layout.addStretch()
