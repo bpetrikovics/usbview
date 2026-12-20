@@ -237,7 +237,10 @@ class DetailPane(QWidget):
                 status = "Authorized (allowed to communicate)"
             attrs.append(("Status", status))
         if dev.removable and dev.removable != "unknown":
-            attrs.append(("Removable media", dev.removable))
+            if dev.removable == "removable":
+                attrs.append(("Removable media", "yes"))
+            elif dev.removable == "fixed":
+                attrs.append(("Removable media", "no"))
 
         # Add each attribute as a key-value row in the grid
         row = 0
