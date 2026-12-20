@@ -118,6 +118,47 @@ def test_empty_topology_clears_hit_boxes(qapp):
     assert view._hit_boxes == []
 
 
+def test_rescan_timer_is_created_and_started(qapp):
+    """The periodic rescan safety net must exist and be running.
+
+    inotify on sysfs does not deliver hotplug events, so a periodic
+    rescan is the only thing that notices a newly plugged device.
+    """
+    from usbview.app import UsbViewWindow
+
+    window = UsbViewWindow()
+    try:
+        assert hasattr(window, "_rescan_timer"), "no rescan timer"
+        assert window._rescan_timer.isActive(), "rescan timer not running"
+        assert window._rescan_timer.interval() > 0
+    finally:
+        window._rescan_timer.stop()
+        window.close()
+
+
+def test_rescan_preserves_the_selection(qapp):
+    """A periodic rescan must not lose the user's selection (FR5)."""
+    from usbview.app import UsbViewWindow
+
+    window = UsbViewWindow()
+    try:
+        first = window._tree.topLevelItem(0)
+        window._tree.setCurrentItem(first)
+        name = first.text(0)
+
+        # Several more rebuilds, as the timer would cause.
+        for _ in range(3):
+            window._scan()
+            qapp.processEvents()
+
+        current = window._tree.currentItem()
+        assert current is not None, "selection was lost across a rescan"
+        assert current.text(0) == name, "selection changed to a different device"
+    finally:
+        window._rescan_timer.stop()
+        window.close()
+
+
 def test_selection_lights_exactly_one_card(qapp):
     """Selecting a device puts the ring on that card and only that one."""
     view = TopologyGraphView()

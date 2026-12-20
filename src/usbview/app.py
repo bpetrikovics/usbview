@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QTabWidget,
 )
 from PySide6.QtGui import QIcon
-from PySide6.QtCore import Qt, QSize, QThread, Signal
+from PySide6.QtCore import Qt, QSize, QTimer, QThread, Signal
 
 from .topology import scan_devices
 from .model import Topology, speed_label, usb_type_label
@@ -150,6 +150,16 @@ class UsbViewWindow(QMainWindow):
             self._watcher = None
             self._status_bar.showMessage(f"Live updates unavailable: {e}")
 
+        # Periodic safety net: inotify on sysfs does not reliably
+        # deliver hotplug events, so rescan every 2 seconds anyway.
+        # _update_tree preserves the user's selection across the
+        # rebuild, so this does not cause the thrashing that made the
+        # old unconditional emit unusable.
+        self._rescan_timer = QTimer(self)
+        self._rescan_timer.setInterval(2000)
+        self._rescan_timer.timeout.connect(self._scan)
+        self._rescan_timer.start()
+
     def _scan(self) -> None:
         """Scan sysfs and update the tree."""
         try:
@@ -257,7 +267,9 @@ class UsbViewWindow(QMainWindow):
         return None
 
     def closeEvent(self, event) -> None:
-        """Stop the watcher thread before the window goes away."""
+        """Stop the watcher thread and the rescan timer."""
+        if getattr(self, "_rescan_timer", None) is not None:
+            self._rescan_timer.stop()
         if getattr(self, "_watch_thread", None) is not None:
             self._watch_thread.stop()
         if getattr(self, "_watcher", None) is not None:
