@@ -145,7 +145,10 @@ class TopologyGraphView(QGraphicsView):
     # -- zoom with the mouse wheel -----------------------------------------
 
     def wheelEvent(self, event):
-        factor = 1.25 if event.angleDelta().y() > 0 else 1 / 1.25
+        # Fine-grained zoom: smaller steps for smoother control
+        # Use 5% increments instead of 25% for more precision
+        steps = event.angleDelta().y() / 120.0  # Normalize to wheel clicks
+        factor = 1.0 + (0.05 * steps)  # 5% per wheel click
         self.scale(factor, factor)
 
     # -- scene construction -------------------------------------------------
