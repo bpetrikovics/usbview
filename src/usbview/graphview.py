@@ -7,6 +7,8 @@ follows the system theme. Clicking a node selects that device.
 
 from __future__ import annotations
 
+import math
+
 from PySide6.QtWidgets import (
     QGraphicsView,
     QGraphicsScene,
@@ -141,20 +143,41 @@ class TopologyGraphView(QGraphicsView):
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
         # name -> the device this node stands for, for explicit hit tests.
         self._hit_boxes: list[tuple[QRectF, str]] = []
+        # Whether the user has ever panned or zoomed. Once they have,
+        # a rescan must not yank the view back to fit-all: their place
+        # is theirs, not ours (FR5: live updates must not disturb the view).
+        self._user_moved_view = False
 
     # -- zoom with the mouse wheel -----------------------------------------
 
+    # Zoom per wheel notch, as a multiplier. Exponential rather than
+    # linear so a high-resolution wheel or trackpad (which can report
+    # many notches in a single event) stays smooth instead of flying
+    # off, and so the factor can never reach zero or go negative.
+    ZOOM_PER_NOTCH = 1.05
+    ZOOM_MIN = 0.5  # most the view may shrink in one event
+    ZOOM_MAX = 2.0  # most the view may grow in one event
+
     def wheelEvent(self, event):
-        # Fine-grained zoom: smaller steps for smoother control
-        # Use 5% increments instead of 25% for more precision
-        steps = event.angleDelta().y() / 120.0  # Normalize to wheel clicks
-        factor = 1.0 + (0.05 * steps)  # 5% per wheel click
+        self._user_moved_view = True
+        delta = event.angleDelta().y()
+        if not delta:
+            return
+        # One notch is 120 units; scale the exponent to the notch count.
+        notches = delta / 120.0
+        factor = self.ZOOM_PER_NOTCH ** notches
+        # Clamp: a flick can deliver dozens of notches at once.
+        factor = max(self.ZOOM_MIN, min(self.ZOOM_MAX, factor))
         self.scale(factor, factor)
 
     # -- scene construction -------------------------------------------------
 
     def build_topology(self, topology) -> None:
         self._scene.clear()
+        # Always drop the hit boxes, even when there is nothing to draw:
+        # stale boxes would keep answering clicks on nodes that no
+        # longer exist.
+        self._hit_boxes = []
         if not topology or not topology.devices:
             return
 
@@ -226,7 +249,9 @@ class TopologyGraphView(QGraphicsView):
             # transform state and misses nodes, so we do our own test.
             self._hit_boxes.append((QRectF(pos.x(), pos.y(), NODE_W, NODE_H), name))
 
-        if not self._scene.itemsBoundingRect().isEmpty():
+        # Fit the whole graph into view, but only until the user has
+        # moved it themselves. A rescan after that keeps their viewport.
+        if not self._user_moved_view and not self._scene.itemsBoundingRect().isEmpty():
             self.fitInView(self._scene.itemsBoundingRect().adjusted(
                 -20, -20, 20, 20), Qt.KeepAspectRatio)
 
@@ -265,3 +290,9 @@ class TopologyGraphView(QGraphicsView):
                 self.device_clicked.emit(name)
                 return
         super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        # Dragging the view counts as the user taking control of it.
+        if event.buttons() and not self._user_moved_view:
+            self._user_moved_view = True
+        super().mouseMoveEvent(event)

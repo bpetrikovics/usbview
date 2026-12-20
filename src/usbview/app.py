@@ -22,10 +22,10 @@ from PySide6.QtWidgets import (
     QTabWidget,
 )
 from PySide6.QtGui import QIcon
-from PySide6.QtCore import Qt, QSize, QTimer, QThread, Signal
+from PySide6.QtCore import Qt, QSize, QThread, Signal
 
 from .topology import scan_devices
-from .model import Topology
+from .model import Topology, speed_label, usb_type_label
 from .config import load_config
 from .detailpane import DetailPane
 from .watcher import UsbWatcher
@@ -51,21 +51,6 @@ _KIND_ICONS = {
 # generic USB icon.
 _DEFAULT_ICON = "usb"
 
-# Speed/USB generation icons
-_SPEED_ICONS = {
-    1.5: "gauge",      # USB 1.1 Low
-    12: "gauge",       # USB 1.1 Full
-    480: "gauge",      # USB 2.0
-    5000: "gauge",     # USB 3.0
-    10000: "gauge",    # USB 3.1
-    20000: "gauge",    # USB 3.2
-}
-
-# Network adapter detection: vendor-specific class with no interfaces
-# usually means a network adapter (ethernet, wifi, etc.)
-_NETWORK_HINT_CLASSES = {"ff"}  # vendor-specific, often network
-
-
 def _kind_icon(kind: str | None) -> QIcon:
     """Load an icon for the given kind, falling back to the generic USB icon."""
     icon_name = _KIND_ICONS.get(kind, _DEFAULT_ICON) if kind else _DEFAULT_ICON
@@ -80,55 +65,22 @@ def _node_label(dev) -> str:
 
     QTreeWidgetItem does not render HTML, so this is plain text.
 
-    Note: the `removable` sysfs flag is deliberately NOT shown here.
-    It describes whether the device is removable *media* (card reader,
+    The `removable` sysfs flag is deliberately NOT shown here. It
+    describes whether the device has removable *media* (card reader,
     thumb drive), not whether it is an external device. sysfs has no
-    internal/external signal, so showing this badge would imply a
-    distinction the data cannot make (SPEC N5). It remains available
-    in the details pane for anyone who needs the raw value.
+    internal/external signal, so a badge here would imply a
+    distinction the data cannot make (SPEC N5). It is shown in the
+    details pane instead, where the raw value is visible.
     """
     parts = [dev.name]
     if dev.product:
         parts.append(dev.product)
     if dev.speed is not None:
-        # Convert to MBit/s for clarity
-        if dev.speed >= 1000:
-            parts.append(f"{int(dev.speed / 1000)} GBit")
-        else:
-            parts.append(f"{int(dev.speed)} MBit")
+        # Same unit spelling as the details pane: "Mbit/s", "Gbit/s".
+        parts.append(speed_label(dev.speed))
     if dev.usb_type:
-        # Simplify: "USB 2.0" instead of "USB 1.1 (Full)"
-        simple_type = dev.usb_type.replace(" (Full)", "").replace(" (Low)", "")
-        parts.append(simple_type)
-    # Show removable as a badge only when it's not "unknown"
-    if dev.removable and dev.removable != "unknown":
-        parts.append(f"[{dev.removable}]")
+        parts.append(usb_type_label(dev.usb_type))
     return " · ".join(parts)
-
-
-def _speed_icon(speed: float | None) -> QIcon:
-    """Load an icon for the speed/USB generation."""
-    if speed is None:
-        return QIcon()
-    # Use the gauge icon for all speeds; the colour will convey the generation
-    icon_name = _SPEED_ICONS.get(speed, "gauge")
-    svg_path = _ICON_DIR / f"{icon_name}.svg"
-    if svg_path.exists():
-        return QIcon(str(svg_path))
-    return QIcon()
-
-
-def _is_network_adapter(dev) -> bool:
-    """Detect if this is likely a network adapter.
-
-    Network adapters often have vendor-specific class (ff) and no
-    standard interface classes. This is a heuristic, not a guarantee.
-    """
-    if dev.device_class and dev.device_class.lower() in _NETWORK_HINT_CLASSES:
-        # Check if it has no standard interfaces (just vendor-specific)
-        if not dev.interfaces or len(dev.interfaces) == 0:
-            return True
-    return False
 
 
 def _node_tooltip(dev) -> str:

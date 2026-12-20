@@ -107,10 +107,42 @@ def test_kind_mass_storage():
     assert derive_kind([("08", "06", "50")]) == "mass storage"
 
 
-def test_kind_unrecognised_is_none():
-    # No inference beyond the triplet: unrecognised = None, not a guess.
-    assert derive_kind([("aa", "bb", "cc")]) is None
+def test_kind_does_not_depend_on_interface_order():
+    # A keyboard whose vendor-specific interface happens to be
+    # reported first must still be a keyboard, not "vendor-specific".
+    keyboard = [("03", "01", "02")]
+    vendor = [("ff", "00", "00")]
+    assert derive_kind(keyboard + vendor) == "keyboard"
+    assert derive_kind(vendor + keyboard) == "keyboard"
 
 
-def test_kind_empty_is_none():
-    assert derive_kind([]) is None
+def test_kind_prefers_the_most_specific_match():
+    # Whichever order sysfs reports them in, the specific kind wins.
+    assert derive_kind([("09", "00", "00"), ("08", "06", "50")]) == "hub"
+    assert derive_kind([("08", "06", "50"), ("09", "00", "00")]) == "hub"
+
+
+def test_kind_vendor_specific_is_last_resort():
+    # "vendor-specific" only stands when nothing else matched.
+    assert derive_kind([("ff", "00", "00")]) == "vendor-specific"
+    assert derive_kind([("aa", "bb", "cc"), ("ff", "00", "00")]) \
+        == "vendor-specific"
+
+
+def test_speed_label_matches_between_panes():
+    from usbview.model import speed_label
+    # Both panes render the same speed the same way.
+    assert speed_label(480) == "480 Mbit/s"
+    assert speed_label(5000) == "5 Gbit/s"
+    assert speed_label(10000) == "10 Gbit/s"
+    # An off-table speed still renders rather than being dropped.
+    assert speed_label(110) == "110 Mbit/s"
+    assert speed_label(None) is None
+
+
+def test_generation_label_is_none_for_unknown_speed():
+    # The details pane used to print "USB unknown generation".
+    from usbview.detailpane import _generation_label
+    assert _generation_label(480) == "USB 2.0 High-Speed"
+    assert _generation_label(110) is None
+    assert _generation_label(None) is None

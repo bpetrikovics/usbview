@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
 
-from .model import UsbDevice
+from .model import UsbDevice, speed_label
 
 # Speed → colour mapping for the badge
 _SPEED_COLORS = {
@@ -38,28 +38,24 @@ def _speed_badge_color(speed: float | None) -> str:
     return _SPEED_COLORS.get(speed, "#757575")
 
 
-def _speed_label(speed: float | None) -> str:
-    """Human-readable speed label."""
-    if speed is None:
-        return "unknown"
-    if speed >= 1000:
-        return f"{int(speed / 1000)} Gbit/s"
-    return f"{int(speed)} Mbit/s"
+# Generation naming for a negotiated link speed. Returns None when the
+# speed is not a standard one, so the caller omits the row rather than
+# printing a placeholder like "USB unknown generation".
+_GENERATION_NAMES = {
+    1.5: "USB 1.1 Low-Speed",
+    12: "USB 1.1 Full-Speed",
+    480: "USB 2.0 High-Speed",
+    5000: "USB 3.0/3.1 Gen 1 Super-Speed",
+    10000: "USB 3.1 Gen 2 Super-Speed+",
+    20000: "USB 3.2 Gen 2x2 Super-Speed+",
+}
 
 
-def _generation_label(speed: float | None) -> str:
-    """Name the USB generation for a negotiated link speed."""
+def _generation_label(speed: float | None) -> str | None:
+    """Name the USB generation for a negotiated link speed, or None."""
     if speed is None:
-        return "unknown"
-    names = {
-        1.5: "USB 1.1 Low-Speed",
-        12: "USB 1.1 Full-Speed",
-        480: "USB 2.0 High-Speed",
-        5000: "USB 3.0/3.1 Gen 1 Super-Speed",
-        10000: "USB 3.1 Gen 2 Super-Speed+",
-        20000: "USB 3.2 Gen 2x2 Super-Speed+",
-    }
-    return names.get(speed, "unknown generation")
+        return None
+    return _GENERATION_NAMES.get(speed)
 
 
 # Class/subclass/protocol triplet -> human-readable description
@@ -157,8 +153,9 @@ class DetailPane(QWidget):
         title.setWordWrap(True)
         header.addWidget(title, 1)
         # Speed badge on the same line, right-justified
-        if dev.speed is not None:
-            badge = QLabel(f"  {_speed_label(dev.speed)}  ")
+        label = speed_label(dev.speed)
+        if label:
+            badge = QLabel(f"  {label}  ")
             badge.setStyleSheet(
                 f"QLabel {{ background-color: {_speed_badge_color(dev.speed)};"
                 " color: white; padding: 4px 6px; border-radius: 6px;"
@@ -174,10 +171,8 @@ class DetailPane(QWidget):
         if dev.manufacturer:
             subtitle_parts.append(dev.manufacturer)
         # The USB generation is useful context, not a separate badge.
-        if dev.speed is not None:
-            gen = _generation_label(dev.speed)
-            if not gen.startswith("USB "):
-                gen = f"USB {gen}"
+        gen = _generation_label(dev.speed)
+        if gen:
             subtitle_parts.append(gen)
         if subtitle_parts:
             subtitle = QLabel(" · ".join(subtitle_parts))

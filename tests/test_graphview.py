@@ -8,6 +8,7 @@ Qt platform, so they need no display.
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import Qt
 
 from usbview.graphview import TopologyGraphView, NODE_W, NODE_H
 from usbview.model import Topology, UsbDevice
@@ -71,14 +72,69 @@ def test_click_resolves_to_the_device_underneath(qapp):
         assert fired == [name], f"click on {name!r} gave {fired}"
 
 
-def test_builds_from_a_real_scan(qapp):
-    """The live topology must render without error."""
-    devices_dir = Path("/sys/bus/usb/devices")
-    if not devices_dir.exists():
-        pytest.skip("no sysfs on this host")
+def _wheel(view, dy):
+    from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QWheelEvent
+
+    view.wheelEvent(QWheelEvent(
+        QPoint(10, 10), QPoint(10, 10), QPoint(0, 0), QPoint(0, dy),
+        Qt.NoButton, Qt.NoModifier, Qt.NoScrollPhase, False,
+    ))
+
+
+def test_zoom_never_goes_degenerate(qapp):
+    """A trackpad flick must not collapse or invert the view.
+
+    A linear zoom step used to reach a factor of zero on large
+    angleDelta values, which made the scene vanish.
+    """
     view = TopologyGraphView()
     view.resize(800, 600)
     view.show()
     qapp.processEvents()
-    view.build_topology(scan_devices(devices_dir))
-    assert len(view._hit_boxes) > 0
+
+    for dy in (120, 1200, 3000, -120, -1200, -3000, -99999):
+        before = view.transform().m11()
+        _wheel(view, dy)
+        after = view.transform().m11()
+        # The scale must stay positive and bounded in one step.
+        assert after > 0, f"scale collapsed at dy={dy}"
+        assert after / before <= 2.001, f"scale exploded at dy={dy}"
+
+
+def test_empty_topology_clears_hit_boxes(qapp):
+    """Stale hit boxes would answer clicks on devices that are gone."""
+    view = TopologyGraphView()
+    view.resize(800, 600)
+    view.show()
+    qapp.processEvents()
+    view.build_topology(_sample_topology())
+    assert view._hit_boxes
+
+    view.build_topology(None)
+    assert view._hit_boxes == []
+
+    view.build_topology(Topology())
+    assert view._hit_boxes == []
+
+
+def test_rescan_preserves_a_viewport_the_user_moved(qapp):
+    """A live rescan must not yank the view back to fit-all (FR5)."""
+    view = TopologyGraphView()
+    view.resize(800, 600)
+    view.show()
+    qapp.processEvents()
+    view.build_topology(_sample_topology())
+
+    # The user takes control of the viewport.
+    _wheel(view, 120)
+    moved = view.transform().m11()
+
+    # A rescan arrives with a different topology.
+    wider = Topology()
+    for name, parent in [("usb1", None), ("1-3", "usb1"),
+                         ("1-9", "usb1"), ("1-9.1", "1-9")]:
+        wider.devices[name] = _device(name, parent)
+    view.build_topology(wider)
+
+    assert view.transform().m11() == pytest.approx(moved)

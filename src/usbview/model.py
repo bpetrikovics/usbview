@@ -87,6 +87,36 @@ _SPEED_TO_USB_TYPE = {
 }
 
 
+# Link-speed rendering, shared by the tree and the details pane so the
+# two cannot drift apart (they used to spell the same speed differently).
+
+
+def speed_label(speed: float | None) -> str | None:
+    """Render a negotiated link speed, in Mbit/s or Gbit/s.
+
+    Computed rather than looked up, so an off-table speed (a hub
+    negotiating something unusual) still renders instead of being
+    dropped. Returns None when there is no speed to render.
+    """
+    if speed is None:
+        return None
+    if speed >= 1000:
+        return f"{speed / 1000:g} Gbit/s"
+    return f"{speed:g} Mbit/s"
+
+
+def usb_type_label(usb_type: str | None) -> str | None:
+    """Shorten a derived USB type to its version for compact labels.
+
+    "USB 2.0 High-Speed" -> "USB 2.0"; "USB 3.1" is left alone.
+    """
+    if not usb_type:
+        return None
+    # Take the first two dot-separated words: "USB", "2.0".
+    words = usb_type.split()
+    return " ".join(words[:2]) if len(words) >= 2 else usb_type
+
+
 def derive_usb_type(speed: int | None, bcd_usb: str | None) -> str | None:
     """USB type label from negotiated speed, or from root-hub bcdUSB."""
     if speed is not None:
@@ -120,34 +150,40 @@ def derive_kind(triplets: list[tuple[str, str, str]]) -> str | None:
 
     The product name is always the displayed label (FR15): this kind is a
     hint, never a replacement.
+
+    Every triplet is examined and the most specific match wins, so the
+    result does not depend on the order sysfs happened to report the
+    interfaces in. A keyboard with a vendor-specific interface alongside
+    it is a keyboard, not "vendor-specific".
     """
     if not triplets:
         return None
-    # Scan all triplets: a device is a keyboard when ANY interface is a
-    # boot-protocol HID keyboard (03/01/02), even if another interface
-    # only matches the generic HID rule (03/01/01).
-    has_hid = False
-    has_hid_generic = False
+
+    kinds: set[str] = set()
     for cls, sub, proto in triplets:
-        c = cls.lower()
+        c = (cls or "").lower()
         if c == "09":
-            return "hub"
-        if c == "e0":
-            return "wireless"
-        if c == "0e":
-            return "audio"
-        if c == "08":
-            return "mass storage"
-        if c == "06":
-            return "image"
-        if c == "ff":
-            return "vendor-specific"
-        if c == "03":
-            has_hid = True
-            if sub == "01" and proto == "02":
-                return "keyboard"  # boot-protocol HID keyboard
-            if sub == "01":
-                has_hid_generic = True
-    if has_hid:
-        return "HID input device"
+            kinds.add("hub")
+        elif c == "e0":
+            kinds.add("wireless")
+        elif c == "0e":
+            kinds.add("audio")
+        elif c == "08":
+            kinds.add("mass storage")
+        elif c == "06":
+            kinds.add("image")
+        elif c == "ff":
+            kinds.add("vendor-specific")
+        elif c == "03":
+            # Boot-protocol HID keyboard is more specific than plain HID.
+            kinds.add("keyboard" if (sub, proto) == ("01", "02")
+                      else "HID input device")
+
+    # Most specific first. "vendor-specific" is only a last resort: it
+    # means "no recognised interface class", not a device type.
+    for preferred in ("keyboard", "hub", "wireless", "audio",
+                      "mass storage", "image", "HID input device",
+                      "vendor-specific"):
+        if preferred in kinds:
+            return preferred
     return None

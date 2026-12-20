@@ -86,17 +86,6 @@ def _read_driver(dev_dir: Path, devices_dir: Path) -> str | None:
         return None
 
 
-def _read_interfaces(dev_dir: Path) -> list[tuple[str, str, str]]:
-    """Interface class triplets for a device, for kind derivation."""
-    triplets: list[tuple[str, str, str]] = []
-    for entry in sorted(os.listdir(dev_dir)):
-        if not entry.startswith(("ep_",)):
-            continue
-    # Interfaces are sibling sysfs dirs "<dev>:<n>"; collect from the
-    # parent listing instead of inside the device dir.
-    return triplets
-
-
 def scan_devices(devices_dir: Path) -> Topology:
     """Scan a sysfs devices directory and return the Topology."""
     topo = Topology()
