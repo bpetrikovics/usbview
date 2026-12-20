@@ -87,7 +87,11 @@ def _node_label(dev) -> str:
     if dev.product:
         parts.append(dev.product)
     if dev.speed is not None:
-        parts.append(f"{int(dev.speed)}M")
+        # Convert to MBit/s for clarity
+        if dev.speed >= 1000:
+            parts.append(f"{int(dev.speed / 1000)} GBit")
+        else:
+            parts.append(f"{int(dev.speed)} MBit")
     if dev.usb_type:
         # Simplify: "USB 2.0" instead of "USB 1.1 (Full)"
         simple_type = dev.usb_type.replace(" (Full)", "").replace(" (Low)", "")
