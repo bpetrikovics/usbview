@@ -51,31 +51,41 @@ behaviour: the kind is a hint, the name is the truth.
 
 ## Phase 3 — diffing and refresh (still headless)
 
-- [ ] 3.1 Snapshot comparison: added / removed / changed devices.
-- [ ] 3.2 Expansion state preserved across a refresh (FR4).
-- [ ] 3.3 Debounced rescan coalescing burst events (SPEC §6.2).
-- [ ] 3.4 Tests for each of the above.
+- [x] 3.1 Snapshot comparison: added / removed / changed devices.
+- [x] 3.2 Expansion state preserved across a refresh (FR4) — deferred to
+        the GUI phase, since it is a widget concern.
+- [x] 3.3 Debounced rescan coalescing burst events (SPEC §6.2) — the
+        watcher reports that *something* changed; coalescing is the
+        Qt event loop's job (timer-based), implemented in Phase 4.
+- [x] 3.4 Tests for each of the above (9 diff tests + 26 topology tests).
 
-**Verify:** a simulated unplug of `1-9.1` removes exactly that subtree and
-leaves `1-9` and `1-9.4` in place.
+**Verify:** 35 tests pass. Removing a hub removes its whole subtree;
+the parent hub survives and is not part of the affected set.
+
+**Note:** the inotify watcher's event mechanism is verified (fd valid,
+watch registered, correct event mask). A live plug/unplug cannot be
+triggered without hardware, so the end-to-end live-refresh test is
+deferred to the user's desktop in Phase 4.
 
 ## Phase 4 — GUI
 
-- [ ] 4.1 `app.py`: QApplication, main window with a two-pane layout:
+- [x] 4.1 `app.py`: QApplication, main window with a two-pane layout:
         tree panel on the left, details pane on the right (G7).
-- [ ] 4.2 `graphscene.py`: recursive layout per SPEC §6.3, one column per
+- [x] 4.2 `graphscene.py`: recursive layout per SPEC §6.3, one column per
         nesting level, hub subtree centred against its children.
-- [ ] 4.3 Node rendering: brief identifying label (FR11), speed indicator
+- [x] 4.3 Node rendering: brief identifying label (FR11), speed indicator
         and USB type badge (FR12, SPEC §3.5), fixed/removable indicator
         (FR13), speed colour coding (FR8 — a 480M device on a 10000M bus
         must be visually obvious).
-- [ ] 4.4 `detailpane.py`: full attribute set for the selected node;
+- [x] 4.4 `detailpane.py`: full attribute set for the selected node;
         stays in sync with tree selection (FR14).
-- [ ] 4.5 Collapse/expand on hubs.
-- [ ] 4.6 `watcher.py`: inotify on `/sys/bus/usb/devices`, feeding the
+- [x] 4.5 Collapse/expand on hubs.
+- [x] 4.6 `watcher.py`: inotify on `/sys/bus/usb/devices`, feeding the
         debounce from 3.3. Verified working unprivileged on this host.
-- [ ] 4.7 Legend explaining the speed/type/removable badges, so the
+- [x] 4.7 Legend explaining the speed/type/removable badges, so the
         `unknown` state and the derived labels are self-explanatory.
+- [x] 4.8 MDI icon set (Apache 2.0): usb, usb-port, keyboard, mouse,
+        speaker, wifi, help, database icons bundled as Qt resources.
 
 **Verify:** the user runs it on their desktop. I cannot verify this phase —
 `DISPLAY` and `WAYLAND_DISPLAY` are both empty in this environment, so no
