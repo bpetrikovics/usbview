@@ -62,6 +62,54 @@ def _generation_label(speed: float | None) -> str:
     return names.get(speed, "unknown generation")
 
 
+# Class/subclass/protocol triplet -> human-readable description
+_CLASS_LABELS = {
+    ("00", "00", "00"): "no class declared",
+    ("01", "01", "01"): "audio",
+    ("01", "02", "01"): "audio (control)",
+    ("01", "03", "00"): "audio (MIDI)",
+    ("02", "00", "00"): "communications",
+    ("02", "01", "01"): "communications (Ethernet)",
+    ("02", "02", "00"): "communications (AT command)",
+    ("03", "00", "00"): "HID",
+    ("03", "01", "01"): "HID (boot)",
+    ("03", "01", "02"): "HID (keyboard)",
+    ("05", "00", "00"): "physical",
+    ("06", "01", "01"): "image (still capture)",
+    ("06", "02", "01"): "image (scanner)",
+    ("07", "01", "01"): "printer",
+    ("07", "02", "01"): "printer (parallel)",
+    ("08", "01", "01"): "mass storage (floppy)",
+    ("08", "02", "01"): "mass storage (removable)",
+    ("08", "05", "50"): "mass storage (SD reader)",
+    ("08", "06", "50"): "mass storage",
+    ("09", "00", "00"): "hub",
+    ("09", "00", "01"): "hub (USB 2.0)",
+    ("09", "00", "02"): "hub (USB 3.0)",
+    ("0a", "00", "00"): "CDC data",
+    ("0a", "01", "00"): "CDC data (ISDN)",
+    ("0a", "02", "00"): "CDC data (HDLC)",
+    ("0b", "00", "00"): "CCID (smart card)",
+    ("0e", "01", "01"): "video (camera)",
+    ("0e", "02", "01"): "video (TV)",
+    ("0f", "00", "00"): "personal (DCB)",
+    ("0f", "01", "01"): "personal (sensor)",
+    ("e0", "01", "01"): "wireless (Bluetooth)",
+    ("e0", "02", "01"): "wireless (NFC)",
+    ("ef", "01", "01"): "miscellaneous (active sync)",
+    ("ef", "02", "01"): "miscellaneous (CH341)",
+    ("ff", "00", "00"): "vendor-specific",
+}
+
+
+def _class_label(cls: str | None, sub: str | None, proto: str | None) -> str | None:
+    """Return a human-readable description for a class triplet."""
+    if cls is None:
+        return None
+    key = (cls or "", sub or "", proto or "")
+    return _CLASS_LABELS.get(key)
+
+
 class DetailPane(QWidget):
     """Shows full details of the selected device in a clean, simple layout."""
 
@@ -173,7 +221,9 @@ class DetailPane(QWidget):
         if dev.bcd_usb:
             attrs.append(("USB spec", f"USB {dev.bcd_usb}"))
         if dev.device_class:
-            attrs.append(("Class", f"{dev.device_class}/{dev.device_subclass}/{dev.device_protocol}"))
+            class_label = _class_label(dev.device_class, dev.device_subclass, dev.device_protocol)
+            if class_label:
+                attrs.append(("Class", f"{dev.device_class}/{dev.device_subclass}/{dev.device_protocol} - {class_label}"))
         if dev.max_power:
             attrs.append(("Max power", f"{dev.max_power} (requested, not measured)"))
         if dev.port:
