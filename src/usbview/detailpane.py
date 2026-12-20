@@ -181,10 +181,11 @@ class DetailPane(QWidget):
         if dev.removable and dev.removable != "unknown":
             attrs.append(("Removable media", dev.removable))
 
-        # Add each attribute as plain text (no QLabel widgets)
+        # Add each attribute as plain text with transparent background
         for label, value in attrs:
             text_label = QLabel(f"{label}: {value}")
             text_label.setWordWrap(False)
+            text_label.setStyleSheet("background-color: transparent; border: none;")
             card_layout.addWidget(text_label)
 
         self._outer.addWidget(card)
