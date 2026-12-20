@@ -86,14 +86,24 @@ def _kv_list(container: QWidget, pairs: list[tuple[str, str]],
         if i > 0:
             separator = QFrame()
             separator.setFrameShape(QFrame.HLine)
-            separator.setStyleSheet("color: rgba(128, 128, 128, 0.3);")
+            # Use a fixed darker color for visibility on any theme
+            separator.setStyleSheet(
+                "QFrame { border: none; border-top: 1px solid rgba(0, 0, 0, 0.2); }"
+            )
             layout.addWidget(separator)
 
         row = QHBoxLayout()
-        row.setContentsMargins(0, 4, 0, 4)
+        row.setContentsMargins(0, 6, 0, 6)
         lbl = QLabel(label)
-        lbl.setStyleSheet("font-weight: normal;")
+        # Smaller font for labels
+        lbl_font = lbl.font()
+        lbl_font.setPointSize(10)
+        lbl.setFont(lbl_font)
         val = QLabel(str(value))
+        # Smaller font for values
+        val_font = val.font()
+        val_font.setPointSize(10)
+        val.setFont(val_font)
         if bold_value:
             val.setStyleSheet("font-weight: bold;")
         row.addWidget(lbl, 1)
