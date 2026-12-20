@@ -146,9 +146,10 @@ class DetailPane(QWidget):
             "QFrame { background-color: rgba(128, 128, 128, 0.12); "
             "border-radius: 8px; }"
         )
-        card_layout = QVBoxLayout(card)
+        card_layout = QGridLayout(card)
         card_layout.setContentsMargins(16, 16, 16, 16)
-        card_layout.setSpacing(8)
+        card_layout.setSpacing(6)
+        card_layout.setColumnStretch(1, 1)  # value column stretches
 
         # Build the attribute list
         attrs = []
@@ -181,12 +182,16 @@ class DetailPane(QWidget):
         if dev.removable and dev.removable != "unknown":
             attrs.append(("Removable media", dev.removable))
 
-        # Add each attribute as plain text with transparent background
+        # Add each attribute as a key-value row in the grid
+        row = 0
         for label, value in attrs:
-            text_label = QLabel(f"{label}: {value}")
-            text_label.setWordWrap(False)
-            text_label.setStyleSheet("background-color: transparent; border: none;")
-            card_layout.addWidget(text_label)
+            lbl = QLabel(label)
+            lbl.setStyleSheet("background-color: transparent; border: none;")
+            val = QLabel(str(value))
+            val.setStyleSheet("background-color: transparent; border: none; font-weight: bold;")
+            card_layout.addWidget(lbl, row, 0)
+            card_layout.addWidget(val, row, 1)
+            row += 1
 
         self._outer.addWidget(card)
 
