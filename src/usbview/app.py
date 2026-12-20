@@ -1,44 +1,36 @@
-"""Main application window for usbview."""
+"""Main application window for usbview.
+
+Uses QTreeWidget with item icons and rich-text labels rather than a
+hand-rolled delegate: QTreeWidget renders icons and HTML text reliably
+without custom paint code, so there is no geometry to get wrong.
+"""
 
 from __future__ import annotations
 
 import sys
 from pathlib import Path
+
 from PySide6.QtWidgets import (
     QApplication,
     QMainWindow,
     QSplitter,
-    QTreeView,
+    QTreeWidget,
+    QTreeWidgetItem,
     QWidget,
     QVBoxLayout,
-    QLabel,
     QStatusBar,
-    QStyledItemDelegate,
-    QStyleOptionViewItem,
 )
-from PySide6.QtGui import QStandardItem, QStandardItemModel, QIcon, QColor, QFont, QPainter
-from PySide6.QtCore import Qt, QSize, QRectF
+from PySide6.QtGui import QIcon
+from PySide6.QtCore import Qt, QSize
 
 from .topology import scan_devices
-from .model import Topology, UsbDevice
+from .model import Topology
 from .config import load_config
 from .detailpane import DetailPane
 
-# Icon directory
 _ICON_DIR = Path(__file__).parent / "icons"
 
-# Speed colour coding (FR8)
-_SPEED_COLOURS = {
-    1.5: "#9e9e9e",   # grey: USB 1.1 Low
-    12: "#9e9e9e",    # grey: USB 1.1 Full
-    480: "#4caf50",   # green: USB 2.0
-    5000: "#2196f3",  # blue: USB 3.0
-    10000: "#00bcd4", # cyan: USB 3.1
-    20000: "#00e5ff", # bright cyan: USB 3.2
-}
-_DEFAULT_COLOUR = "#607d8b"
-
-# Kind to icon mapping
+# Kind to icon mapping (FR15)
 _KIND_ICONS = {
     "hub": "usb-port",
     "keyboard": "keyboard",
@@ -52,18 +44,8 @@ _KIND_ICONS = {
 }
 
 
-def _speed_colour(speed: float | None) -> QColor:
-    """Return the colour for a speed value."""
-    if speed is None:
-        return QColor(_DEFAULT_COLOUR)
-    for known, colour in _SPEED_COLOURS.items():
-        if abs(speed - known) < 0.5:
-            return QColor(colour)
-    return QColor(_DEFAULT_COLOUR)
-
-
 def _kind_icon(kind: str | None) -> QIcon:
-    """Load an icon for the given kind."""
+    """Load an icon for the given kind, falling back to the generic USB icon."""
     icon_name = _KIND_ICONS.get(kind, "usb") if kind else "usb"
     svg_path = _ICON_DIR / f"{icon_name}.svg"
     if svg_path.exists():
@@ -71,74 +53,41 @@ def _kind_icon(kind: str | None) -> QIcon:
     return QIcon()
 
 
-class UsbTreeDelegate(QStyledItemDelegate):
-    """Custom delegate for drawing tree nodes with icons, badges, and colours."""
+def _node_label(dev) -> str:
+    """Plain-text label for a tree node: name · product · speed · type · removable.
 
-    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index):
-        """Draw the tree item with icon, name, speed badge, type, removable."""
-        painter.save()
+    QTreeWidgetItem does not render HTML, so this is plain text.
+    """
+    parts = [dev.name]
+    if dev.product:
+        parts.append(dev.product)
+    if dev.speed is not None:
+        parts.append(f"{int(dev.speed)}M")
+    if dev.usb_type:
+        parts.append(dev.usb_type)
+    if dev.removable:
+        parts.append(f"({dev.removable})")
+    return " · ".join(parts)
 
-        # Get the device data
-        dev = index.data(Qt.UserRole + 1)  # store UsbDevice in UserRole + 1
-        if dev is None:
-            super().paint(painter, option, index)
-            painter.restore()
-            return
 
-        # Draw background
-        bg_colour = QColor("#ffffff")
-        if dev.removable == "removable":
-            bg_colour = QColor("#e3f2fd")  # light blue for removable
-        elif dev.removable == "fixed":
-            bg_colour = QColor("#f5f5f5")  # light grey for fixed
-
-        painter.setPen(QColor("#e0e0e0"))
-        painter.setBrush(bg_colour)
-        painter.drawRect(option.rect)
-
-        # Draw icon
-        icon = _kind_icon(dev.kind)
-        if not icon.isNull():
-            icon_width = 24
-            icon_height = 24
-            icon_y = option.rect.top() + (option.rect.height() - icon_height) // 2
-            icon_rect = QRectF(
-                option.rect.left() + 8,
-                icon_y,
-                icon_width,
-                icon_height
-            )
-            painter.drawPixmap(icon_rect, icon.pixmap(QSize(icon_width, icon_height)))
-
-        # Draw text
-        text_x = option.rect.left() + 40
-        text_y = option.rect.top() + 8
-
-        # Line 1: name + product
-        painter.setPen(QColor("#212121"))
-        painter.setFont(QFont("Sans", 10, QFont.Bold))
-        name_text = dev.name
-        if dev.product:
-            name_text += f" — {dev.product}"
-        painter.drawText(text_x, text_y, name_text)
-
-        # Line 2: speed + type + removable
-        painter.setFont(QFont("Sans", 9))
-        info_parts = []
-        if dev.speed is not None:
-            info_parts.append(f"{dev.speed} Mbit/s")
-        if dev.usb_type:
-            info_parts.append(dev.usb_type)
-        if dev.removable:
-            info_parts.append(f"({dev.removable})")
-        info_text = " · ".join(info_parts) if info_parts else "no info"
-
-        # Colour the speed text
-        speed_colour = _speed_colour(dev.speed)
-        painter.setPen(speed_colour)
-        painter.drawText(text_x, text_y + 20, info_text)
-
-        painter.restore()
+def _node_tooltip(dev) -> str:
+    """Tooltip with the full attribute set."""
+    lines = [dev.name]
+    if dev.product:
+        lines.append(f"product: {dev.product}")
+    if dev.manufacturer:
+        lines.append(f"manufacturer: {dev.manufacturer}")
+    if dev.id_vendor and dev.id_product:
+        lines.append(f"VID:PID: {dev.id_vendor}:{dev.id_product}")
+    if dev.speed is not None:
+        lines.append(f"speed: {int(dev.speed)} Mbit/s")
+    if dev.usb_type:
+        lines.append(f"type: {dev.usb_type}")
+    if dev.kind:
+        lines.append(f"kind: {dev.kind} (derived from interface class)")
+    if dev.removable:
+        lines.append(f"removable: {dev.removable}")
+    return "\n".join(lines)
 
 
 class UsbViewWindow(QMainWindow):
@@ -153,37 +102,35 @@ class UsbViewWindow(QMainWindow):
         self._topology = Topology()
         self._selected_device = None
 
-        # Central widget: splitter with tree and details
         splitter = QSplitter(Qt.Horizontal)
 
         # Tree panel
         tree_widget = QWidget()
         tree_layout = QVBoxLayout(tree_widget)
-        self._tree_view = QTreeView()
-        self._tree_model = QStandardItemModel()
-        self._tree_view.setModel(self._tree_model)
-        self._tree_view.setItemDelegate(UsbTreeDelegate())
-        tree_layout.addWidget(self._tree_view)
+        tree_layout.setContentsMargins(0, 0, 0, 0)
+
+        self._tree = QTreeWidget()
+        self._tree.setColumnCount(1)
+        self._tree.setHeaderHidden(True)
+        self._tree.setRootIsDecorated(True)
+        self._tree.setIndentation(24)
+        self._tree.setIconSize(QSize(20, 20))
+        tree_layout.addWidget(self._tree)
         splitter.addWidget(tree_widget)
 
         # Details panel
         self._detail_pane = DetailPane()
         splitter.addWidget(self._detail_pane)
-
         splitter.setSizes([500, 700])
+
         self.setCentralWidget(splitter)
 
-        # Status bar
         self._status_bar = QStatusBar()
         self.setStatusBar(self._status_bar)
         self._status_bar.showMessage("Scanning...")
 
-        # Connect tree selection to details
-        self._tree_view.selectionModel().selectionChanged.connect(
-            self._on_selection_changed
-        )
+        self._tree.itemSelectionChanged.connect(self._on_selection_changed)
 
-        # Initial scan
         self._scan()
 
     def _scan(self) -> None:
@@ -192,7 +139,7 @@ class UsbViewWindow(QMainWindow):
             self._topology = scan_devices(Path("/sys/bus/usb/devices"))
             self._update_tree()
             self._status_bar.showMessage(
-                f"{len(self._topology.devices)} devices, "
+                f"{len(self._topology.devices)} devices · "
                 f"{len(self._topology.orphans)} orphans"
             )
         except Exception as e:
@@ -200,40 +147,38 @@ class UsbViewWindow(QMainWindow):
 
     def _update_tree(self) -> None:
         """Rebuild the tree from the current topology."""
-        self._tree_model.clear()
-        root = self._tree_model.invisibleRootItem()
+        self._tree.clear()
+        items: dict[str, QTreeWidgetItem] = {}
 
-        def add_node(name: str, parent_item: QStandardItem | None):
+        # Create all items first so parents exist before children.
+        order = self._topology.walk()
+        for name in order:
             dev = self._topology.devices[name]
+            item = QTreeWidgetItem()
+            item.setText(0, _node_label(dev))
+            item.setToolTip(0, _node_tooltip(dev))
+            item.setIcon(0, _kind_icon(dev.kind))
+            item.setData(0, Qt.UserRole, name)
+            items[name] = item
 
-            # Create item with device data
-            item = QStandardItem()
-            item.setData(name, Qt.UserRole)
-            item.setData(dev, Qt.UserRole + 1)
-
-            if parent_item is None:
-                root.appendRow(item)
+        for name in order:
+            dev = self._topology.devices[name]
+            parent = dev.parent
+            if parent is not None and parent in items:
+                items[parent].addChild(items[name])
             else:
-                parent_item.appendRow(item)
+                self._tree.addTopLevelItem(items[name])
 
-            # Add children
-            for child in self._topology.children_of(name):
-                add_node(child, item)
+        self._tree.expandAll()
 
-        for hub in self._topology.root_hubs():
-            add_node(hub, None)
-
-        self._tree_view.expandAll()
-
-    def _on_selection_changed(self, selected, deselected) -> None:
+    def _on_selection_changed(self) -> None:
         """Update the details pane when selection changes."""
-        indexes = selected.indexes()
-        if not indexes:
+        items = self._tree.selectedItems()
+        if not items:
             self._detail_pane.set_device(None)
             return
 
-        index = indexes[0]
-        name = index.data(Qt.UserRole)
+        name = items[0].data(0, Qt.UserRole)
         if name in self._topology.devices:
             self._selected_device = self._topology.devices[name]
             self._detail_pane.set_device(self._selected_device)
