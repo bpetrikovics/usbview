@@ -54,9 +54,10 @@ def _kind_icon(kind: str | None) -> QIcon:
 
 
 def _node_label(dev) -> str:
-    """Plain-text label for a tree node: name · product · speed · type · removable.
+    """Plain-text label for a tree node: name · product · speed · type.
 
     QTreeWidgetItem does not render HTML, so this is plain text.
+    Removable is shown only when it's "fixed" or "removable", not "unknown".
     """
     parts = [dev.name]
     if dev.product:
@@ -64,9 +65,11 @@ def _node_label(dev) -> str:
     if dev.speed is not None:
         parts.append(f"{int(dev.speed)}M")
     if dev.usb_type:
-        parts.append(dev.usb_type)
-    if dev.removable:
-        parts.append(f"({dev.removable})")
+        # Simplify: "USB 2.0" instead of "USB 1.1 (Full)"
+        simple_type = dev.usb_type.replace(" (Full)", "").replace(" (Low)", "")
+        parts.append(simple_type)
+    if dev.removable and dev.removable != "unknown":
+        parts.append(f"[{dev.removable}]")
     return " · ".join(parts)
 
 
