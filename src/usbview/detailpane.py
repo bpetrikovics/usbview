@@ -180,7 +180,10 @@ class DetailPane(QWidget):
         if dev.driver:
             attrs.append(("Driver", dev.driver))
         if dev.authorized:
-            status = "Blocked" if dev.authorized == "0" else "Authorized"
+            if dev.authorized == "0":
+                status = "Blocked (cannot communicate)"
+            else:
+                status = "Authorized (allowed to communicate)"
             attrs.append(("Status", status))
         if dev.removable and dev.removable != "unknown":
             attrs.append(("Removable media", dev.removable))
