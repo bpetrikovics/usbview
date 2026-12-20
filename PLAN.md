@@ -95,13 +95,13 @@ USB 3.x device plugged in (SPEC §11).
 
 ## Phase 5 — packaging and polish
 
-- [ ] 5.1 `docs/` : running, the Plasma theme caveat (SPEC §7), and why
+- [x] 5.1 `docs/` : running, the Plasma theme caveat (SPEC §7), and why
         sysfs over libusb.
-- [ ] 5.2 `--help`, `--version`, and a clean exit on non-Linux hosts
+- [x] 5.2 `--help`, `--version`, and a clean exit on non-Linux hosts
         (FR10).
-- [ ] 5.3 XDG config at `$XDG_CONFIG_HOME/usbview/` (NFR5).
-- [ ] 5.4 `uv tool install .` produces a working `usbview` command.
-- [ ] 5.5 Final commit.
+- [x] 5.3 XDG config at `$XDG_CONFIG_HOME/usbview/` (NFR5).
+- [x] 5.4 `uv tool install .` produces a working `usbview` command.
+- [x] 5.5 Final commit.
 
 ## Ordering rationale
 
