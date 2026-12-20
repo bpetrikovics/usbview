@@ -139,7 +139,7 @@ class DetailPane(QWidget):
             self._outer.addWidget(subtitle)
 
         # --- Single unified card: key facts + technical details ---
-        # One card, no separators, clean text rows.
+        # One card, no separators, plain text rows (no label widgets).
         card = QFrame()
         card.setFrameShape(QFrame.StyledPanel)
         card.setStyleSheet(
@@ -148,7 +148,7 @@ class DetailPane(QWidget):
         )
         card_layout = QVBoxLayout(card)
         card_layout.setContentsMargins(16, 16, 16, 16)
-        card_layout.setSpacing(10)
+        card_layout.setSpacing(8)
 
         # Build the attribute list
         attrs = []
@@ -181,14 +181,11 @@ class DetailPane(QWidget):
         if dev.removable and dev.removable != "unknown":
             attrs.append(("Removable media", dev.removable))
 
-        # Add each attribute as a simple label row
+        # Add each attribute as plain text (no QLabel widgets)
         for label, value in attrs:
-            row = QHBoxLayout()
-            lbl = QLabel(label)
-            val = QLabel(str(value))
-            row.addWidget(lbl, 1)
-            row.addWidget(val, 2)
-            card_layout.addLayout(row)
+            text_label = QLabel(f"{label}: {value}")
+            text_label.setWordWrap(False)
+            card_layout.addWidget(text_label)
 
         self._outer.addWidget(card)
 
