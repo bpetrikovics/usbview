@@ -154,15 +154,14 @@ class DetailPane(QWidget):
         card_layout.setColumnStretch(1, 1)  # value column stretches
 
         # Build the attribute list
+        # First row: universal "Connection" label. The value is the
+        # sysfs path (stable, matches the tree). Root hubs get a
+        # "(controller)" hint since usbN is not a port path.
         attrs = []
         if dev.name.startswith("usb"):
-            attrs.append(("Controller", dev.name))
+            attrs.append(("Connection", f"{dev.name} (controller)"))
         else:
-            # Combine device path and device number into one field
-            if dev.devnum is not None:
-                attrs.append(("Device", f"{dev.name}:{dev.devnum}"))
-            else:
-                attrs.append(("Device", dev.name))
+            attrs.append(("Connection", dev.name))
         if dev.product:
             attrs.append(("Product", dev.product))
         if dev.manufacturer:
