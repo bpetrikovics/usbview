@@ -214,7 +214,13 @@ class UsbViewWindow(QMainWindow):
             item = QTreeWidgetItem()
             item.setText(0, _node_label(dev))
             item.setToolTip(0, _node_tooltip(dev))
-            item.setIcon(0, _kind_icon(dev.kind))
+            # Root hubs (usb1, usb2, etc.) are the motherboard's USB
+            # controllers. Use the generic USB icon to distinguish them
+            # from regular devices, which use kind-specific icons.
+            if name.startswith("usb"):
+                item.setIcon(0, _kind_icon(None))  # generic USB icon
+            else:
+                item.setIcon(0, _kind_icon(dev.kind))
             item.setData(0, Qt.UserRole, name)
             items[name] = item
 
