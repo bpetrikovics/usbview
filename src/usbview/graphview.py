@@ -130,6 +130,8 @@ class TopologyGraphView(QGraphicsView):
         self.setRenderHint(QPainter.TextAntialiasing)
         self.setDragMode(QGraphicsView.RubberBandDrag)
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
+        # name -> the device this node stands for, for explicit hit tests.
+        self._hit_boxes: list[tuple[QRectF, str]] = []
 
     # -- zoom with the mouse wheel -----------------------------------------
 
@@ -185,18 +187,26 @@ class TopologyGraphView(QGraphicsView):
             place(root, 0, y)
             y += heights[root] + V_GAP * 2
 
-        # Draw connections first (behind the nodes).
+        # Draw connections first and keep them behind the nodes, so a
+        # click on a node never lands on an edge path instead.
         line_pen = QPen(pal.color(pal.ColorRole.Mid).darker(120), 1.5)
         for root in roots:
             self._draw_edges(root, children, positions, line_pen)
 
         # Draw the nodes.
+        self._hit_boxes = []
         for name, pos in positions.items():
             dev = topology.devices[name]
             item = NodeItem(name, dev, _accent_for(name, dev, pal))
             item.setPos(pos)
-            item.setData(0, name)  # for hit-testing / selection
+            # Nodes must be on top of the edges and selectable.
+            item.setZValue(1)
+            item.setFlags(QGraphicsItem.ItemIsSelectable)
+            item.setData(0, name)
             self._scene.addItem(item)
+            # Record an explicit hit box: itemAt() depends on the view's
+            # transform state and misses nodes, so we do our own test.
+            self._hit_boxes.append((QRectF(pos.x(), pos.y(), NODE_W, NODE_H), name))
 
         if not self._scene.itemsBoundingRect().isEmpty():
             self.fitInView(self._scene.itemsBoundingRect().adjusted(
@@ -220,12 +230,20 @@ class TopologyGraphView(QGraphicsView):
 
     # -- selection ----------------------------------------------------------
 
+    def _node_at(self, viewport_pos) -> str | None:
+        """Which device node (if any) is under this viewport position?"""
+        scene_pos = self.mapToScene(viewport_pos)
+        # Last match wins: nodes drawn later sit on top.
+        found = None
+        for rect, name in self._hit_boxes:
+            if rect.contains(scene_pos):
+                found = name
+        return found
+
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
-            # Convert viewport coordinates to scene coordinates
-            scene_pos = self.mapToScene(event.position().toPoint())
-            item = self.itemAt(int(scene_pos.x()), int(scene_pos.y()))
-            if item is not None and item.data(0) is not None:
-                self.device_clicked.emit(item.data(0))
+            name = self._node_at(event.position().toPoint())
+            if name is not None:
+                self.device_clicked.emit(name)
                 return
         super().mousePressEvent(event)
