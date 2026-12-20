@@ -204,19 +204,21 @@ class UsbViewWindow(QMainWindow):
 
         self._tree.itemSelectionChanged.connect(self._on_selection_changed)
 
-        # Start the inotify watcher for live topology updates.
+        # Scan first: the topology must appear even when live updates
+        # are unavailable.
+        self._scan()
+
+        # Start the inotify watcher for live topology updates. A
+        # failure here must not cost us the initial scan.
+        self._watch_thread = None
         try:
             self._watcher = UsbWatcher("/sys/bus/usb/devices")
+            self._watch_thread = _WatcherThread(self._watcher)
+            self._watch_thread.changed.connect(self._scan)
+            self._watch_thread.start()
         except OSError as e:
             self._watcher = None
             self._status_bar.showMessage(f"Live updates unavailable: {e}")
-            return
-
-        self._scan()
-        # Start a thread to watch for inotify events.
-        self._watch_thread = _WatcherThread(self._watcher)
-        self._watch_thread.changed.connect(self._scan)
-        self._watch_thread.start()
 
     def _scan(self) -> None:
         """Scan sysfs and update the tree."""
@@ -232,6 +234,13 @@ class UsbViewWindow(QMainWindow):
 
     def _update_tree(self) -> None:
         """Rebuild the tree from the current topology."""
+        # Remember what was selected so a rescan does not lose the
+        # user's place (FR5: live updates must not disturb the view).
+        previously = None
+        current = self._tree.currentItem()
+        if current is not None:
+            previously = current.data(0, Qt.UserRole)
+
         self._tree.clear()
         items: dict[str, QTreeWidgetItem] = {}
 
@@ -262,6 +271,12 @@ class UsbViewWindow(QMainWindow):
                 self._tree.addTopLevelItem(items[name])
 
         self._tree.expandAll()
+
+        # Restore the selection if the device is still present.
+        if previously is not None and previously in self._topology.devices:
+            item = items.get(previously)
+            if item is not None:
+                self._tree.setCurrentItem(item)
 
         # Update the graph view
         if hasattr(self, '_graph_view'):
@@ -301,11 +316,13 @@ class UsbViewWindow(QMainWindow):
                 return found
         return None
 
-    def _on_watcher_activated(self) -> None:
-        """React to inotify events: rescan the topology."""
-        if self._watcher:
-            self._watcher.poll(timeout=0)
-            self._scan()
+    def closeEvent(self, event) -> None:
+        """Stop the watcher thread before the window goes away."""
+        if getattr(self, "_watch_thread", None) is not None:
+            self._watch_thread.stop()
+        if getattr(self, "_watcher", None) is not None:
+            self._watcher.close()
+        super().closeEvent(event)
 
 
 class _WatcherThread(QThread):
@@ -319,13 +336,18 @@ class _WatcherThread(QThread):
         self._running = True
 
     def run(self):
-        """Run the watcher loop in a background thread."""
+        """Run the watcher loop in a background thread.
+
+        Only emit when inotify actually reported a change: emitting on
+        every poll timeout made the main window rebuild the tree once
+        per second, which discarded the user's selection.
+        """
         while self._running:
-            # Block until a change occurs (no timeout).
-            self._watcher.poll(timeout=1.0)
+            changed = self._watcher.poll(timeout=0.5)
             if not self._running:
                 break
-            self.changed.emit()
+            if changed:
+                self.changed.emit()
 
     def stop(self):
         """Stop the watcher thread."""

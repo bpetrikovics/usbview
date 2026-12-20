@@ -224,7 +224,7 @@ class TopologyGraphView(QGraphicsView):
         if event.button() == Qt.LeftButton:
             # Convert viewport coordinates to scene coordinates
             scene_pos = self.mapToScene(event.position().toPoint())
-            item = self.itemAt(scene_pos)
+            item = self.itemAt(int(scene_pos.x()), int(scene_pos.y()))
             if item is not None and item.data(0) is not None:
                 self.device_clicked.emit(item.data(0))
                 return
