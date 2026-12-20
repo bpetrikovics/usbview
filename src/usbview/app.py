@@ -47,6 +47,20 @@ _KIND_ICONS = {
 # generic USB icon.
 _DEFAULT_ICON = "usb"
 
+# Speed/USB generation icons
+_SPEED_ICONS = {
+    1.5: "gauge",      # USB 1.1 Low
+    12: "gauge",       # USB 1.1 Full
+    480: "gauge",      # USB 2.0
+    5000: "gauge",     # USB 3.0
+    10000: "gauge",    # USB 3.1
+    20000: "gauge",    # USB 3.2
+}
+
+# Network adapter detection: vendor-specific class with no interfaces
+# usually means a network adapter (ethernet, wifi, etc.)
+_NETWORK_HINT_CLASSES = {"ff"}  # vendor-specific, often network
+
 
 def _kind_icon(kind: str | None) -> QIcon:
     """Load an icon for the given kind, falling back to the generic USB icon."""
@@ -78,7 +92,35 @@ def _node_label(dev) -> str:
         # Simplify: "USB 2.0" instead of "USB 1.1 (Full)"
         simple_type = dev.usb_type.replace(" (Full)", "").replace(" (Low)", "")
         parts.append(simple_type)
+    # Show removable as a badge only when it's not "unknown"
+    if dev.removable and dev.removable != "unknown":
+        parts.append(f"[{dev.removable}]")
     return " · ".join(parts)
+
+
+def _speed_icon(speed: float | None) -> QIcon:
+    """Load an icon for the speed/USB generation."""
+    if speed is None:
+        return QIcon()
+    # Use the gauge icon for all speeds; the colour will convey the generation
+    icon_name = _SPEED_ICONS.get(speed, "gauge")
+    svg_path = _ICON_DIR / f"{icon_name}.svg"
+    if svg_path.exists():
+        return QIcon(str(svg_path))
+    return QIcon()
+
+
+def _is_network_adapter(dev) -> bool:
+    """Detect if this is likely a network adapter.
+
+    Network adapters often have vendor-specific class (ff) and no
+    standard interface classes. This is a heuristic, not a guarantee.
+    """
+    if dev.device_class and dev.device_class.lower() in _NETWORK_HINT_CLASSES:
+        # Check if it has no standard interfaces (just vendor-specific)
+        if not dev.interfaces or len(dev.interfaces) == 0:
+            return True
+    return False
 
 
 def _node_tooltip(dev) -> str:
@@ -168,7 +210,10 @@ class UsbViewWindow(QMainWindow):
             item = QTreeWidgetItem()
             item.setText(0, _node_label(dev))
             item.setToolTip(0, _node_tooltip(dev))
-            item.setIcon(0, _kind_icon(dev.kind))
+            # Use the speed/gauge icon for the tree, which shows the
+            # USB generation via the icon. The kind icon is still
+            # available in the details pane.
+            item.setIcon(0, _speed_icon(dev.speed))
             item.setData(0, Qt.UserRole, name)
             items[name] = item
 
