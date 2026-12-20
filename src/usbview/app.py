@@ -21,12 +21,13 @@ from PySide6.QtWidgets import (
     QStatusBar,
 )
 from PySide6.QtGui import QIcon
-from PySide6.QtCore import Qt, QSize
+from PySide6.QtCore import Qt, QSize, QTimer
 
 from .topology import scan_devices
 from .model import Topology
 from .config import load_config
 from .detailpane import DetailPane
+from .watcher import UsbWatcher
 
 _ICON_DIR = Path(__file__).parent / "icons"
 
@@ -189,7 +190,19 @@ class UsbViewWindow(QMainWindow):
 
         self._tree.itemSelectionChanged.connect(self._on_selection_changed)
 
+        # Start the inotify watcher for live topology updates.
+        try:
+            self._watcher = UsbWatcher("/sys/bus/usb/devices")
+        except OSError as e:
+            self._watcher = None
+            self._status_bar.showMessage(f"Live updates unavailable: {e}")
+            return
+
         self._scan()
+        # Poll for changes every 500ms; coalesce rapid events.
+        self._watch_timer = QTimer(self)
+        self._watch_timer.timeout.connect(self._poll_watcher)
+        self._watch_timer.start(500)
 
     def _scan(self) -> None:
         """Scan sysfs and update the tree."""
@@ -247,6 +260,12 @@ class UsbViewWindow(QMainWindow):
         if name in self._topology.devices:
             self._selected_device = self._topology.devices[name]
             self._detail_pane.set_device(self._selected_device)
+
+    def _poll_watcher(self) -> None:
+        """Poll the inotify watcher for topology changes."""
+        if self._watcher and self._watcher.poll(timeout=0):
+            # Topology changed; rescan.
+            self._scan()
 
 
 def run() -> None:
