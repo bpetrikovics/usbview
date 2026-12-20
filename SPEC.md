@@ -273,7 +273,7 @@ ignored.
 | A device can vanish between listing and attribute read | Read each attribute defensively; a partially-read device is rendered as a stub, not an error |
 | Qt version drift between dev and user | Pin PySide6 in `uv.lock` |
 
-## 9. Decisions taken (scope agreed with user)
+## 9. Decisions taken
 
 - Tree panel on the left, details pane on the right (G7).
 - Tree nodes show brief identifying labels (hub, mouse, etc.).
@@ -281,14 +281,4 @@ ignored.
 - A graphical tree rendering is required (G10), not just a text list.
 - v1 scope excludes: device control, raw descriptor parsing beyond sysfs,
   drag-to-rearrange, and PNG/SVG export. These are deferred.
-
-## 10. Decisions taken (continued)
-
-- Orientation: left-to-right (agreed by user).
-
-## 11. Note on this host
-
-Bus 2 is a 10000M (USB 3.1) bus with zero devices on it — only the root hub
-exists. The USB-3 badge and super-speed colour coding cannot be visually
-verified here without a USB 3.x device plugged in. This is a limitation of
-the test environment, not of the design.
+- Orientation: left-to-right
