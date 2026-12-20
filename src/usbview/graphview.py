@@ -150,7 +150,7 @@ class TopologyGraphView(QGraphicsView):
         self.setRenderHint(QPainter.Antialiasing)
         self.setRenderHint(QPainter.TextAntialiasing)
         self.setDragMode(QGraphicsView.ScrollHandDrag)
-        self.setZoomMode(QGraphicsView.OverrrideWheelZoom)
+        self.setZoomMode(QGraphicsView.OverrideWheelZoom)
 
     def build_topology(self, topology):
         """Build the topology graph from the current topology."""
