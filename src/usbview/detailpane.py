@@ -150,6 +150,7 @@ class DetailPane(QWidget):
         card_layout = QGridLayout(card)
         card_layout.setContentsMargins(16, 16, 16, 16)
         card_layout.setSpacing(6)
+        card_layout.setColumnMinimumWidth(0, 120)  # fixed width for key column
         card_layout.setColumnStretch(1, 1)  # value column stretches
 
         # Build the attribute list
