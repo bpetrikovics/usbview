@@ -1,8 +1,7 @@
 """Details pane for the selected device (G8, FR3, FR14).
 
-Card-based layout: header, identity card, technical details.
-The pane is rebuilt from scratch on every selection — no stale
-widget references, no deleted-object crashes.
+Simple, clean layout: header, subtitle, speed badge, then a single
+unified card with plain text rows. No separators, no per-row styling.
 """
 
 from __future__ import annotations
@@ -13,7 +12,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QFrame,
-    QGridLayout,
     QScrollArea,
 )
 from PySide6.QtCore import Qt
@@ -49,12 +47,7 @@ def _speed_label(speed: float | None) -> str:
 
 
 def _generation_label(speed: float | None) -> str:
-    """Name the USB generation for a negotiated link speed.
-
-    This maps the sysfs `speed` value to the generation it implies.
-    It is a derived label, not a separate fact: 480 Mbit/s *is*
-    USB 2.0 High-Speed.
-    """
+    """Name the USB generation for a negotiated link speed."""
     if speed is None:
         return "unknown"
     names = {
@@ -68,58 +61,22 @@ def _generation_label(speed: float | None) -> str:
     return names.get(speed, "unknown generation")
 
 
-def _kv_list(container: QWidget, pairs: list[tuple[str, str]],
-             bold_value: bool = False) -> None:
-    """Add label/value rows as a simple vertical list.
-
-    No separator lines, no per-row backgrounds — just clean rows
-    of text on the card's unified background.
-    """
-    layout = QVBoxLayout(container)
-    layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(8)
-
-    for label, value in pairs:
-        if value is None or value == "":
-            continue
-        row = QHBoxLayout()
-        lbl = QLabel(label)
-        val = QLabel(str(value))
-        if bold_value:
-            val.setStyleSheet("font-weight: bold;")
-        row.addWidget(lbl, 1)
-        row.addWidget(val, 2)
-        layout.addLayout(row)
-
-
 class DetailPane(QWidget):
-    """Shows full details of the selected device in a card layout."""
+    """Shows full details of the selected device in a clean, simple layout."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._outer = QVBoxLayout(self)
-        self._outer.setContentsMargins(0, 0, 0, 0)
-        self._outer.setSpacing(0)
-
-        # Wrap in a scroll area so tall content never clips.
-        self._scroll = QScrollArea()
-        self._scroll.setWidgetResizable(True)
-        self._scroll.setFrameShape(QFrame.NoFrame)
-        self._outer.addWidget(self._scroll)
-
-        self._content = QWidget()
-        self._scroll.setWidget(self._content)
-        self._layout = QVBoxLayout(self._content)
-        self._layout.setContentsMargins(16, 16, 16, 16)
-        self._layout.setSpacing(16)
+        self._outer.setContentsMargins(16, 16, 16, 16)
+        self._outer.setSpacing(12)
 
         self.set_device(None)
 
     def set_device(self, dev: UsbDevice | None) -> None:
         """Rebuild the pane for the given device, or clear it."""
         # Wipe everything; rebuild from scratch.
-        while self._layout.count():
-            item = self._layout.takeAt(0)
+        while self._outer.count():
+            item = self._outer.takeAt(0)
             w = item.widget()
             if w is not None:
                 w.deleteLater()
@@ -136,9 +93,8 @@ class DetailPane(QWidget):
             font.setPointSize(16)
             font.setBold(True)
             title.setFont(font)
-            title.setAlignment(Qt.AlignTop)
-            self._layout.addWidget(title)
-            self._layout.addStretch()
+            self._outer.addWidget(title)
+            self._outer.addStretch()
             return
 
         # --- Header: device name as a large title, speed badge right-justified ---
@@ -150,7 +106,7 @@ class DetailPane(QWidget):
         font.setBold(True)
         title.setFont(font)
         title.setWordWrap(True)
-        header.addWidget(title, 1)  # stretch=1 so title takes available space
+        header.addWidget(title, 1)
         # Speed badge on the same line, right-justified
         if dev.speed is not None:
             badge = QLabel(f"  {_speed_label(dev.speed)}  ")
@@ -160,7 +116,7 @@ class DetailPane(QWidget):
                 " font-weight: bold; }"
             )
             header.addWidget(badge)
-        self._layout.addLayout(header)
+        self._outer.addLayout(header)
 
         # --- Subtitle: product + manufacturer + USB generation ---
         subtitle_parts = []
@@ -169,89 +125,74 @@ class DetailPane(QWidget):
         if dev.manufacturer:
             subtitle_parts.append(dev.manufacturer)
         # The USB generation is useful context, not a separate badge.
-        # Show it as a third element in the subtitle line.
         if dev.speed is not None:
             gen = _generation_label(dev.speed)
-            # Strip the "USB " prefix if it's already implied by context
             if not gen.startswith("USB "):
                 gen = f"USB {gen}"
             subtitle_parts.append(gen)
         if subtitle_parts:
             subtitle = QLabel(" · ".join(subtitle_parts))
-            # No color: palette default is readable on any theme.
-            # Slightly smaller than the title, normal contrast.
             font = QFont()
             font.setPointSize(11)
             subtitle.setFont(font)
             subtitle.setWordWrap(True)
-            self._layout.addWidget(subtitle)
+            self._outer.addWidget(subtitle)
 
-
-
-        # --- Identity card: key facts ---
-        # Lighter background than the window, no separator lines.
+        # --- Single unified card: key facts + technical details ---
+        # One card, no separators, clean text rows.
         card = QFrame()
         card.setFrameShape(QFrame.StyledPanel)
         card.setStyleSheet(
-            "QFrame { background-color: rgba(128, 128, 128, 0.1); "
+            "QFrame { background-color: rgba(128, 128, 128, 0.12); "
             "border-radius: 8px; }"
         )
-        # Root hubs (usb1, usb2, etc.) are the motherboard's USB
-        # controllers, not "devices" in the user-facing sense. Use
-        # different labels depending on the entry type.
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(16, 16, 16, 16)
+        card_layout.setSpacing(10)
+
+        # Build the attribute list
+        attrs = []
         if dev.name.startswith("usb"):
-            label = "Controller"
+            attrs.append(("Controller", dev.name))
         else:
-            label = "Device path"
-        _kv_list(card, [
-            (label, dev.name),
-            ("Product", dev.product),
-            ("Manufacturer", dev.manufacturer),
-            (
-                "VID:PID",
-                f"{dev.id_vendor}:{dev.id_product}"
-                if dev.id_vendor and dev.id_product else None,
-            ),
-            ("Serial", dev.serial),
-        ], bold_value=True)
-        self._layout.addWidget(card)
-
-        # --- Technical details: compact list, no separators ---
-        # Lighter background than the window, no separator lines.
-        tech = QFrame()
-        tech.setFrameShape(QFrame.StyledPanel)
-        tech.setStyleSheet(
-            "QFrame { background-color: rgba(128, 128, 128, 0.08); "
-            "border-radius: 8px; }"
-        )
-
-        bcd = None
+            attrs.append(("Device path", dev.name))
+        if dev.product:
+            attrs.append(("Product", dev.product))
+        if dev.manufacturer:
+            attrs.append(("Manufacturer", dev.manufacturer))
+        if dev.id_vendor and dev.id_product:
+            attrs.append(("VID:PID", f"{dev.id_vendor}:{dev.id_product}"))
+        if dev.serial:
+            attrs.append(("Serial", dev.serial))
+        if dev.devnum is not None:
+            attrs.append(("Device number", str(dev.devnum)))
         if dev.bcd_usb:
-            bcd = f"USB spec {dev.bcd_usb}"
-        class_str = None
+            attrs.append(("USB spec", f"USB {dev.bcd_usb}"))
         if dev.device_class:
-            class_str = f"{dev.device_class}/{dev.device_subclass}/{dev.device_protocol}"
-        power = None
+            attrs.append(("Class", f"{dev.device_class}/{dev.device_subclass}/{dev.device_protocol}"))
         if dev.max_power:
-            power = f"{dev.max_power} mA (requested, not measured)"
+            attrs.append(("Max power", f"{dev.max_power} mA (requested, not measured)"))
+        if dev.port:
+            attrs.append(("Port", dev.port))
+        if dev.driver:
+            attrs.append(("Driver", dev.driver))
+        if dev.authorized:
+            attrs.append(("Authorized", dev.authorized))
+        if dev.removable and dev.removable != "unknown":
+            attrs.append(("Removable media", dev.removable))
 
-        _kv_list(tech, [
-            ("Device number", str(dev.devnum) if dev.devnum is not None else None),
-            ("bcdUSB", bcd),
-            ("Class", class_str),
-            ("Max power", power),
-            ("Port", dev.port),
-            ("Driver", dev.driver),
-            ("Authorized", dev.authorized),
-            (
-                "Removable media",
-                dev.removable if dev.removable and dev.removable != "unknown" else None,
-            ),
-        ])
-        self._layout.addWidget(tech)
+        # Add each attribute as a simple label row
+        for label, value in attrs:
+            row = QHBoxLayout()
+            lbl = QLabel(label)
+            val = QLabel(str(value))
+            row.addWidget(lbl, 1)
+            row.addWidget(val, 2)
+            card_layout.addLayout(row)
+
+        self._outer.addWidget(card)
 
         # --- Footnote: what "removable" means ---
-        # Palette default color, just smaller — readable on any theme.
         note = QLabel(
             '"Removable media" describes removable media (card readers, '
             'thumb drives) — not whether the device is external. '
@@ -261,6 +202,6 @@ class DetailPane(QWidget):
         note_font = QFont()
         note_font.setPointSize(9)
         note.setFont(note_font)
-        self._layout.addWidget(note)
+        self._outer.addWidget(note)
 
-        self._layout.addStretch()
+        self._outer.addStretch()
