@@ -56,10 +56,9 @@ def _kv_grid(parent_layout: QGridLayout, pairs: list[tuple[str, str]],
         if value is None or value == "":
             continue
         lbl = QLabel(label)
-        lbl.setStyleSheet("color: #666;")
+        lbl.setStyleSheet("color: #000; font-weight: bold;")
         val = QLabel(str(value))
-        if bold_value:
-            val.setStyleSheet("font-weight: bold;")
+        val.setStyleSheet("color: #000; font-weight: bold;" if bold_value else "color: #000;")
         parent_layout.addWidget(lbl, row, 0)
         parent_layout.addWidget(val, row, 1)
         row += 1
@@ -131,7 +130,7 @@ class DetailPane(QWidget):
             subtitle_parts.append(dev.manufacturer)
         if subtitle_parts:
             subtitle = QLabel(" · ".join(subtitle_parts))
-            subtitle.setStyleSheet("color: #666; font-size: 13px;")
+            subtitle.setStyleSheet("color: #212121; font-size: 14px;")
             subtitle.setWordWrap(True)
             self._layout.addWidget(subtitle)
 
@@ -159,7 +158,7 @@ class DetailPane(QWidget):
         card = QFrame()
         card.setFrameShape(QFrame.StyledPanel)
         card.setStyleSheet(
-            "QFrame { background-color: #f0f2f4; border-radius: 8px; }"
+            "QFrame { background-color: #d0d2d6; border-radius: 8px; }"
         )
         card_grid = QGridLayout(card)
         card_grid.setContentsMargins(14, 12, 14, 12)
@@ -182,7 +181,7 @@ class DetailPane(QWidget):
         tech = QFrame()
         tech.setFrameShape(QFrame.StyledPanel)
         tech.setStyleSheet(
-            "QFrame { background-color: #e8eaed; border-radius: 8px; }"
+            "QFrame { background-color: #c0c2c6; border-radius: 8px; }"
         )
         tech_grid = QGridLayout(tech)
         tech_grid.setContentsMargins(12, 10, 12, 10)
@@ -221,7 +220,7 @@ class DetailPane(QWidget):
             'sysfs has no internal/external signal.'
         )
         note.setWordWrap(True)
-        note.setStyleSheet("color: #999; font-size: 11px;")
+        note.setStyleSheet("color: #555; font-size: 11px;")
         self._layout.addWidget(note)
 
         self._layout.addStretch()
