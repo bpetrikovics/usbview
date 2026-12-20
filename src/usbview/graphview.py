@@ -15,7 +15,10 @@ from PySide6.QtWidgets import (
     QGraphicsItem,
 )
 from PySide6.QtGui import QPainter, QColor, QPen, QFont, QFontMetricsF, QPainterPath
-from PySide6.QtCore import Qt, QPointF, QRectF, Signal
+from PySide6.QtCore import Qt, QPointF, QRectF, QSize, Signal
+
+from . import icons as iconset
+from .model import speed_colour, speed_label, usb_type_label
 
 # ---------------------------------------------------------------------------
 # Layout constants
@@ -31,26 +34,46 @@ def _elide(fm: QFontMetricsF, text: str, width: float) -> str:
     return fm.elidedText(text, Qt.ElideRight, width)
 
 
-class NodeItem(QGraphicsItem):
-    """A rounded card showing one device, with a kind accent colour."""
+# Icon gutter inside the card: the icon sits left of the text.
+ICON_SIZE = 20
+ICON_MARGIN = 10
+ICON_GAP = 8
 
-    def __init__(self, name: str, dev, accent: QColor):
+
+class NodeItem(QGraphicsItem):
+    """A rounded card showing one device.
+
+    The left accent bar is the link speed, using the same colour as the
+    details-pane speed badge. The icon is the device kind, the same icon
+    the tree view shows for the same device.
+    """
+
+    def __init__(self, name: str, dev, is_root: bool = False):
         super().__init__()
         self._name = name
         self._dev = dev
-        self._accent = accent
         self._rect = QRectF(0, 0, NODE_W, NODE_H)
+
+        # Accent = link speed, so the colour means the same thing here
+        # as it does in the details pane.
+        self._accent = QColor(speed_colour(dev.speed))
+
+        # Icon = device kind, matching the tree view.
+        self._icon_stem = ("router" if is_root
+                           else iconset.stem_for(dev.kind))
 
         title = dev.product or name
         sub = dev.name
-        if dev.speed is not None:
-            if dev.speed >= 1000:
-                speed = f"{dev.speed / 1000:g} Gbit/s"
-            else:
-                speed = f"{dev.speed:g} Mbit/s"
-            sub = f"{dev.name} · {speed}"
+        label = speed_label(dev.speed)
+        if label:
+            sub = f"{dev.name} · {label}"
         self._title = title
         self._sub = sub
+        self._type = usb_type_label(dev.usb_type)
+        # Whether this node is the selected device. Selection is set by
+        # the window, so clicking a graph node and picking a tree row
+        # light up the same node.
+        self._selected = False
 
         self._title_font = QFont()
         self._title_font.setPointSize(10)
@@ -61,6 +84,12 @@ class NodeItem(QGraphicsItem):
     def boundingRect(self) -> QRectF:
         return self._rect
 
+    def set_selected(self, selected: bool) -> None:
+        """Show or hide the selection ring, repainting only on change."""
+        if self._selected != selected:
+            self._selected = selected
+            self.update()
+
     def paint(self, painter, option, widget=None):
         from PySide6.QtWidgets import QApplication
 
@@ -68,33 +97,51 @@ class NodeItem(QGraphicsItem):
         window = pal.color(pal.ColorRole.Window)
         text = pal.color(pal.ColorRole.WindowText)
 
-        # Card body: use a contrasting background that stands out
-        # Detect dark theme by checking if window is darker than mid-gray
-        is_dark = window.lightness() < 160  # More lenient threshold
-        if is_dark:
-            # Dark theme: use a noticeably lighter background
+        # Card body: contrast against the window behind it.
+        if window.lightness() < 160:
             bg = window.lighter(160)
             border = window.lighter(240)
         else:
-            # Light theme: use a slightly darker background
             bg = window.darker(130)
             border = window.darker(180)
-        
+
         painter.setPen(QPen(border, 1.5))
         painter.setBrush(bg)
         painter.drawRoundedRect(self._rect, 8, 8)
 
-        # Kind accent strip on the left edge
+        # Speed accent strip on the left edge.
         painter.setPen(Qt.NoPen)
         painter.setBrush(self._accent)
         painter.drawRoundedRect(QRectF(0, 0, 5, NODE_H), 2, 2)
 
-        # Text
+        # Selection ring, drawn over the card border but under the
+        # text, so the label stays readable. It reuses the accent
+        # colour: the ring means "this is the selected device", not
+        # "this is a particular speed".
+        if self._selected:
+            ring = QColor(self._accent)
+            ring = ring.lighter(120) if window.lightness() < 160 \
+                else ring.darker(110)
+            painter.setBrush(Qt.NoBrush)
+            painter.setPen(QPen(ring, 2.5))
+            painter.drawRoundedRect(self._rect.adjusted(1.25, 1.25,
+                                                       -1.25, -1.25), 8, 8)
+
+        # Kind icon, vertically centred in the gutter. Rendered in the
+        # theme's text colour so the glyph stays legible on a dark
+        # theme, where the black originals would vanish.
+        x_icon = 5 + ICON_MARGIN
+        y_icon = (NODE_H - ICON_SIZE) / 2
+        glyph = _tinted_icon(self._icon_stem, ICON_SIZE, text)
+        if not glyph.isNull():
+            painter.drawPixmap(int(x_icon), int(y_icon), glyph)
+
+        # Text, right of the icon gutter.
+        x = x_icon + ICON_SIZE + ICON_GAP
+        w = NODE_W - x - 8
         painter.setPen(text)
         fm_t = QFontMetricsF(self._title_font)
         fm_s = QFontMetricsF(self._sub_font)
-        x = 14
-        w = NODE_W - x - 8
         painter.setFont(self._title_font)
         painter.drawText(
             QRectF(x, 7, w, fm_t.height()),
@@ -110,22 +157,43 @@ class NodeItem(QGraphicsItem):
         )
 
 
-def _accent_for(name: str, dev, pal) -> QColor:
-    """Accent colour for a node: blue for controllers, kind colour else."""
-    if name.startswith("usb"):
-        return QColor(66, 133, 244)  # blue: root hub / controller
-    kind = dev.kind or ""
-    if kind == "wireless":
-        return QColor(52, 168, 83)
-    if kind == "mass storage":
-        return QColor(244, 180, 0)
-    if kind in ("keyboard", "HID input device"):
-        return QColor(66, 133, 244)
-    if kind == "audio":
-        return QColor(161, 102, 229)
-    if kind == "image":
-        return QColor(234, 67, 53)
-    return pal.color(pal.ColorRole.Mid).darker(110)
+# Tinted glyphs, keyed by (icon stem, pixel size, colour name). Keyed
+# on the stem rather than on a QPixmap identity: a recycled pixmap id
+# would silently return the wrong cached image.
+_GLYPH_CACHE: dict[tuple, object] = {}
+
+
+def _tinted_icon(stem: str, size: int, colour: QColor):
+    """A monochrome glyph in `colour`, cached per (stem, size, colour).
+
+    The bundled icons are single-colour glyphs. Painting them in the
+    theme's text colour keeps them legible on a dark theme, where the
+    black originals would vanish.
+    """
+    from PySide6.QtGui import QPixmap
+
+    key = (stem, size, colour.name())
+    hit = _GLYPH_CACHE.get(key)
+    if hit is not None:
+        return hit
+
+    icon = iconset.icon(stem)
+    src = icon.pixmap(QSize(size, size))
+    if src.isNull():
+        _GLYPH_CACHE[key] = src
+        return src
+
+    out = QPixmap(src.size())
+    out.fill(Qt.transparent)
+    p = QPainter(out)
+    p.setCompositionMode(QPainter.CompositionMode_Source)
+    p.drawPixmap(0, 0, src)
+    p.setCompositionMode(QPainter.CompositionMode_SourceIn)
+    p.fillRect(out.rect(), colour)
+    p.end()
+
+    _GLYPH_CACHE[key] = out
+    return out
 
 
 class TopologyGraphView(QGraphicsView):
@@ -143,6 +211,11 @@ class TopologyGraphView(QGraphicsView):
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
         # name -> the device this node stands for, for explicit hit tests.
         self._hit_boxes: list[tuple[QRectF, str]] = []
+        # name -> the card drawn for it, so a selection can be lit up.
+        self._nodes: dict[str, NodeItem] = {}
+        # Which device is selected, if any. Kept so a rescan can put the
+        # highlight back on the same device instead of losing it.
+        self._selected_name: str | None = None
         # Whether the user has ever panned or zoomed. Once they have,
         # a rescan must not yank the view back to fit-all: their place
         # is theirs, not ours (FR5: live updates must not disturb the view).
@@ -178,7 +251,10 @@ class TopologyGraphView(QGraphicsView):
         # stale boxes would keep answering clicks on nodes that no
         # longer exist.
         self._hit_boxes = []
+        self._nodes = {}
         if not topology or not topology.devices:
+            # Nothing is drawn, so nothing can be selected either.
+            self._selected_name = None
             return
 
         pal = self.palette()
@@ -238,16 +314,29 @@ class TopologyGraphView(QGraphicsView):
         self._hit_boxes = []
         for name, pos in positions.items():
             dev = topology.devices[name]
-            item = NodeItem(name, dev, _accent_for(name, dev, pal))
+            # A "usbN" node is a motherboard controller, not a device.
+            item = NodeItem(name, dev, is_root=name.startswith("usb"))
             item.setPos(pos)
             # Nodes must be on top of the edges and selectable.
             item.setZValue(1)
             item.setFlags(QGraphicsItem.ItemIsSelectable)
             item.setData(0, name)
             self._scene.addItem(item)
+            self._nodes[name] = item
             # Record an explicit hit box: itemAt() depends on the view's
             # transform state and misses nodes, so we do our own test.
             self._hit_boxes.append((QRectF(pos.x(), pos.y(), NODE_W, NODE_H), name))
+
+        # A rescan rebuilt the scene from scratch. Put the selection
+        # ring back if that device is still plugged in; a device that
+        # is gone is genuinely gone, so the selection goes with it.
+        # (This differs from set_selected(), which ignores a name it
+        # cannot honour: a rescan is an authoritative topology change,
+        # not a stale request.)
+        if self._selected_name is not None \
+                and self._selected_name not in self._nodes:
+            self._selected_name = None
+        self.set_selected(self._selected_name)
 
         # Fit the whole graph into view, but only until the user has
         # moved it themselves. A rescan after that keeps their viewport.
@@ -283,10 +372,33 @@ class TopologyGraphView(QGraphicsView):
                 found = name
         return found
 
+    # -- selection ----------------------------------------------------------
+
+    def set_selected(self, name: str | None) -> None:
+        """Highlight the card for `name`, clearing every other card.
+
+        `None` clears the highlight. A name that is not in the current
+        topology is ignored: the request cannot be honoured, and the
+        highlight that is already on screen is still correct, so it is
+        left alone rather than cleared on our best guess.
+        """
+        if name is not None and name not in self._nodes:
+            return
+        self._selected_name = name
+        for node_name, item in self._nodes.items():
+            item.set_selected(node_name == name)
+
+    def selected_device(self) -> str | None:
+        """The device the highlight is currently on, if any."""
+        return self._selected_name
+
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
             name = self._node_at(event.position().toPoint())
             if name is not None:
+                # Light the card up now, rather than waiting for the
+                # click to travel to the tree and back.
+                self.set_selected(name)
                 self.device_clicked.emit(name)
                 return
         super().mousePressEvent(event)

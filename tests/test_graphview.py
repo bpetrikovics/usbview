@@ -118,6 +118,119 @@ def test_empty_topology_clears_hit_boxes(qapp):
     assert view._hit_boxes == []
 
 
+def test_selection_lights_exactly_one_card(qapp):
+    """Selecting a device puts the ring on that card and only that one."""
+    view = TopologyGraphView()
+    view.resize(800, 600)
+    view.show()
+    qapp.processEvents()
+    view.build_topology(_sample_topology())
+
+    for target in ("usb1", "1-3", "1-9.1"):
+        view.set_selected(target)
+        lit = [n for n, i in view._nodes.items() if i._selected]
+        assert lit == [target], (target, lit)
+
+    view.set_selected(None)
+    assert not [n for n, i in view._nodes.items() if i._selected]
+
+
+def test_selecting_an_unknown_device_is_ignored(qapp):
+    """A name the view does not know must not clear a valid selection."""
+    view = TopologyGraphView()
+    view.resize(800, 600)
+    view.show()
+    qapp.processEvents()
+    view.build_topology(_sample_topology())
+    view.set_selected("1-9.1")
+
+    view.set_selected("no-such-device")
+    assert view.selected_device() == "1-9.1"
+    assert [n for n, i in view._nodes.items() if i._selected] == ["1-9.1"]
+
+
+def test_rescan_keeps_the_selection_ring(qapp):
+    """A live rescan must not lose the selection (FR5)."""
+    view = TopologyGraphView()
+    view.resize(800, 600)
+    view.show()
+    qapp.processEvents()
+    view.build_topology(_sample_topology())
+    view.set_selected("1-9.1")
+
+    # The device is still present after the rescan.
+    view.build_topology(_sample_topology())
+    assert view.selected_device() == "1-9.1"
+    assert [n for n, i in view._nodes.items() if i._selected] == ["1-9.1"]
+
+
+def test_rescan_clears_the_selection_when_the_device_is_gone(qapp):
+    """An unplugged device must not leave a ring pointing at nothing."""
+    view = TopologyGraphView()
+    view.resize(800, 600)
+    view.show()
+    qapp.processEvents()
+    view.build_topology(_sample_topology())
+    view.set_selected("1-9.1")
+
+    # Only the root hub is left: 1-9.1 was unplugged.
+    only_root = Topology()
+    only_root.devices["usb1"] = _device("usb1", None)
+    view.build_topology(only_root)
+
+    assert view.selected_device() is None
+    assert not [n for n, i in view._nodes.items() if i._selected]
+
+
+def test_accent_colour_comes_from_the_speed(qapp):
+    """The accent bar encodes link speed, not device kind.
+
+    It must match the details-pane speed badge, so the same speed
+    reads as the same colour in both places.
+    """
+    from usbview.model import speed_colour
+
+    view = TopologyGraphView()
+    view.resize(800, 600)
+    view.show()
+    qapp.processEvents()
+    view.build_topology(_sample_topology())
+
+    for item in view.scene().items():
+        if not hasattr(item, "_accent"):
+            continue
+        assert item._accent.name() == speed_colour(item._dev.speed)
+
+
+def test_nodes_get_the_kind_icon(qapp):
+    """A node shows the same icon the tree shows for that device."""
+    from usbview import icons as iconset
+
+    view = TopologyGraphView()
+    view.resize(800, 600)
+    view.show()
+    qapp.processEvents()
+    view.build_topology(_sample_topology())
+
+    nodes = [i for i in view.scene().items() if hasattr(i, "_icon_stem")]
+    assert nodes, "no nodes were built"
+    for item in nodes:
+        expected = ("router" if item._name.startswith("usb")
+                    else iconset.stem_for(item._dev.kind))
+        assert item._icon_stem == expected, item._name
+
+
+def test_every_bundled_icon_renders(qapp):
+    """A missing icon file would leave a node without a glyph."""
+    from usbview import icons as iconset
+    from PySide6.QtCore import QSize
+
+    for kind in ("hub", "keyboard", "HID input device", "wireless",
+                 "audio", "mass storage", "image", "vendor-specific", None):
+        pm = iconset.kind_icon(kind).pixmap(QSize(20, 20))
+        assert not pm.isNull(), f"no icon for kind {kind!r}"
+
+
 def test_rescan_preserves_a_viewport_the_user_moved(qapp):
     """A live rescan must not yank the view back to fit-all (FR5)."""
     view = TopologyGraphView()

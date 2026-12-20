@@ -30,34 +30,12 @@ from .config import load_config
 from .detailpane import DetailPane
 from .watcher import UsbWatcher
 from .graphview import TopologyGraphView
+from . import icons as iconset
 
-_ICON_DIR = Path(__file__).parent / "icons"
-
-# Kind to icon mapping (FR15). "vendor-specific" has no reliable
-# meaning (it just means "no interface class"); use the generic USB
-# icon rather than implying storage.
-_KIND_ICONS = {
-    "hub": "usb-port",
-    "keyboard": "keyboard",
-    "HID input device": "keyboard",
-    "HID interface": "keyboard",
-    "wireless": "wifi",
-    "audio": "speaker",
-    "mass storage": "database",
-    "image": "database",
-    "infrastructure": "router",  # root hubs (motherboard controllers)
-}
-# Everything unrecognised, including vendor-specific, uses the
-# generic USB icon.
-_DEFAULT_ICON = "usb"
 
 def _kind_icon(kind: str | None) -> QIcon:
-    """Load an icon for the given kind, falling back to the generic USB icon."""
-    icon_name = _KIND_ICONS.get(kind, _DEFAULT_ICON) if kind else _DEFAULT_ICON
-    svg_path = _ICON_DIR / f"{icon_name}.svg"
-    if svg_path.exists():
-        return QIcon(str(svg_path))
-    return QIcon()
+    """Icon for a device kind, or the generic USB icon."""
+    return iconset.kind_icon(kind)
 
 
 def _node_label(dev) -> str:
@@ -208,7 +186,7 @@ class UsbViewWindow(QMainWindow):
             # represent "infrastructure" — the router metaphor works
             # even though these aren't network routers.
             if name.startswith("usb"):
-                item.setIcon(0, _kind_icon("infrastructure"))
+                item.setIcon(0, iconset.infrastructure_icon())
             else:
                 item.setIcon(0, _kind_icon(dev.kind))
             item.setData(0, Qt.UserRole, name)
@@ -235,16 +213,26 @@ class UsbViewWindow(QMainWindow):
             self._graph_view.build_topology(self._topology)
 
     def _on_selection_changed(self) -> None:
-        """Update the details pane when selection changes."""
+        """Update the details pane and the graph highlight.
+
+        The tree is the single source of truth for what is selected:
+        clicking a graph node selects it in the tree, and this method
+        puts the ring on the matching graph card. Selecting in the tree
+        therefore lights up the graph too, and both views can never
+        disagree about which device is selected.
+        """
         items = self._tree.selectedItems()
         if not items:
             self._detail_pane.set_device(None)
+            self._graph_view.set_selected(None)
             return
 
         name = items[0].data(0, Qt.UserRole)
         if name in self._topology.devices:
             self._selected_device = self._topology.devices[name]
             self._detail_pane.set_device(self._selected_device)
+            # Light up the same device in the graph view.
+            self._graph_view.set_selected(name)
 
     def _on_graph_clicked(self, name: str) -> None:
         """A graph node was clicked: select it in the tree and show details."""

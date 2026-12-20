@@ -18,25 +18,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
 
-from .model import UsbDevice, speed_label
-
-# Speed → colour mapping for the badge
-_SPEED_COLORS = {
-    1.5: "#9e9e9e",   # USB 1.1 Low — grey
-    12: "#4caf50",    # USB 1.1 Full — green
-    480: "#2196f3",   # USB 2.0 — blue
-    5000: "#ff9800",  # USB 3.0 — orange
-    10000: "#9c27b0", # USB 3.1 — purple
-    20000: "#e91e63", # USB 3.2 — pink
-}
-
-
-def _speed_badge_color(speed: float | None) -> str:
-    """Return a colour for the speed badge."""
-    if speed is None:
-        return "#757575"
-    return _SPEED_COLORS.get(speed, "#757575")
-
+from .model import UsbDevice, speed_label, speed_colour
 
 # Generation naming for a negotiated link speed. Returns None when the
 # speed is not a standard one, so the caller omits the row rather than
@@ -157,7 +139,7 @@ class DetailPane(QWidget):
         if label:
             badge = QLabel(f"  {label}  ")
             badge.setStyleSheet(
-                f"QLabel {{ background-color: {_speed_badge_color(dev.speed)};"
+                f"QLabel {{ background-color: {speed_colour(dev.speed)};"
                 " color: white; padding: 4px 6px; border-radius: 6px;"
                 " font-weight: bold; }"
             )

@@ -87,8 +87,29 @@ _SPEED_TO_USB_TYPE = {
 }
 
 
-# Link-speed rendering, shared by the tree and the details pane so the
-# two cannot drift apart (they used to spell the same speed differently).
+# Link speed -> colour, shared by the details-pane badge and the graph
+# view's accent bars, so the same speed reads as the same colour in
+# both places.
+_SPEED_COLOURS = {
+    1.5: "#9e9e9e",    # USB 1.1 Low
+    12: "#4caf50",     # USB 1.1 Full
+    480: "#2196f3",    # USB 2.0 High
+    5000: "#ff9800",   # USB 3.0/3.1 Gen 1
+    10000: "#9c27b0",  # USB 3.1 Gen 2
+    20000: "#e91e63",  # USB 3.2 Gen 2x2
+}
+_UNKNOWN_SPEED_COLOUR = "#757575"
+
+
+def speed_colour(speed: float | None) -> str:
+    """Colour for a negotiated link speed, as a CSS colour string.
+
+    Falls back to a neutral grey for a speed we have no colour for, so
+    the caller always gets something renderable.
+    """
+    if speed is None:
+        return _UNKNOWN_SPEED_COLOUR
+    return _SPEED_COLOURS.get(speed, _UNKNOWN_SPEED_COLOUR)
 
 
 def speed_label(speed: float | None) -> str | None:
