@@ -1,5 +1,3 @@
-"""Documentation for usbview."""
-
 # Running usbview
 
 ## From source
