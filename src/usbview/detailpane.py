@@ -185,10 +185,13 @@ class DetailPane(QWidget):
 
 
         # --- Identity card: key facts ---
-        # No background color: rely on the frame + palette so the
-        # card works on both light and dark themes.
+        # Subtle background overlay that adapts to light/dark themes.
         card = QFrame()
         card.setFrameShape(QFrame.StyledPanel)
+        card.setStyleSheet(
+            "QFrame { background-color: rgba(128, 128, 128, 0.1); "
+            "border-radius: 8px; }"
+        )
         card_grid = QGridLayout(card)
         card_grid.setContentsMargins(14, 12, 14, 12)
         card_grid.setSpacing(6)
@@ -214,8 +217,14 @@ class DetailPane(QWidget):
         self._layout.addWidget(card)
 
         # --- Technical details: compact two-column grid ---
+        # Subtle background overlay, slightly more transparent than
+        # the identity card to create visual hierarchy.
         tech = QFrame()
         tech.setFrameShape(QFrame.StyledPanel)
+        tech.setStyleSheet(
+            "QFrame { background-color: rgba(128, 128, 128, 0.08); "
+            "border-radius: 8px; }"
+        )
         tech_grid = QGridLayout(tech)
         tech_grid.setContentsMargins(12, 10, 12, 10)
         tech_grid.setSpacing(3)
