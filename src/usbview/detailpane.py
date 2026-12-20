@@ -137,14 +137,26 @@ class DetailPane(QWidget):
             self._layout.addStretch()
             return
 
-        # --- Header: device name as a large title ---
+        # --- Header: device name as a large title, speed badge right-justified ---
+        header = QHBoxLayout()
+        header.setSpacing(12)
         title = QLabel(dev.product or dev.name)
         font = QFont()
         font.setPointSize(16)
         font.setBold(True)
         title.setFont(font)
         title.setWordWrap(True)
-        self._layout.addWidget(title)
+        header.addWidget(title, 1)  # stretch=1 so title takes available space
+        # Speed badge on the same line, right-justified
+        if dev.speed is not None:
+            badge = QLabel(f"  {_speed_label(dev.speed)}  ")
+            badge.setStyleSheet(
+                f"QLabel {{ background-color: {_speed_badge_color(dev.speed)};"
+                " color: white; padding: 4px 6px; border-radius: 6px;"
+                " font-weight: bold; }"
+            )
+            header.addWidget(badge)
+        self._layout.addLayout(header)
 
         # --- Subtitle: product + manufacturer + USB generation ---
         subtitle_parts = []
@@ -170,23 +182,7 @@ class DetailPane(QWidget):
             subtitle.setWordWrap(True)
             self._layout.addWidget(subtitle)
 
-        # --- Speed badges: keep the visual style, fix the information.
-        # The previous version showed "USB speed: 12 MBit" AND
-        # "USB 1.1 (Full)" — two badges for one fact, which was
-        # confusing. The badges themselves were fine; only the info
-        # was wrong. Now: one badge, unambiguous label.
-        if dev.speed is not None:
-            badge = QLabel(f"  {_speed_label(dev.speed)}  ")
-            badge.setStyleSheet(
-                f"QLabel {{ background-color: {_speed_badge_color(dev.speed)};"
-                " color: white; padding: 4px 6px; border-radius: 6px;"
-                " font-weight: bold; }"
-            )
-            badge_row = QHBoxLayout()
-            badge_row.setSpacing(8)
-            badge_row.addWidget(badge)
-            badge_row.addStretch()
-            self._layout.addLayout(badge_row)
+
 
         # --- Identity card: key facts ---
         # No background color: rely on the frame + palette so the
