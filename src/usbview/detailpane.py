@@ -68,27 +68,37 @@ def _generation_label(speed: float | None) -> str:
     return names.get(speed, "unknown generation")
 
 
-def _kv_grid(parent_layout: QGridLayout, pairs: list[tuple[str, str]],
+def _kv_list(container: QWidget, pairs: list[tuple[str, str]],
              bold_value: bool = False) -> None:
-    """Add label/value rows to a grid layout.
+    """Add label/value rows as a vertical list with separator lines.
 
     Labels use palette default color. Values use bold if requested.
-    No hard-coded colors: rely on the widget palette (which follows
-    the desktop theme, light or dark) for readable text contrast.
+    Each row is separated by a thin darker line.
     """
-    row = 0
-    for label, value in pairs:
+    layout = QVBoxLayout(container)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(0)
+
+    for i, (label, value) in enumerate(pairs):
         if value is None or value == "":
             continue
+        # Add separator line before each row except the first
+        if i > 0:
+            separator = QFrame()
+            separator.setFrameShape(QFrame.HLine)
+            separator.setStyleSheet("color: rgba(128, 128, 128, 0.3);")
+            layout.addWidget(separator)
+
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 4, 0, 4)
         lbl = QLabel(label)
-        # Ensure labels have adequate contrast against the card background
         lbl.setStyleSheet("font-weight: normal;")
         val = QLabel(str(value))
         if bold_value:
             val.setStyleSheet("font-weight: bold;")
-        parent_layout.addWidget(lbl, row, 0)
-        parent_layout.addWidget(val, row, 1)
-        row += 1
+        row.addWidget(lbl, 1)
+        row.addWidget(val, 2)
+        layout.addLayout(row)
 
 
 class DetailPane(QWidget):
@@ -188,17 +198,13 @@ class DetailPane(QWidget):
 
 
         # --- Identity card: key facts ---
-        # Subtle background overlay that adapts to light/dark themes.
+        # Unified card background with separator lines between fields.
         card = QFrame()
         card.setFrameShape(QFrame.StyledPanel)
         card.setStyleSheet(
-            "QFrame { background-color: rgba(128, 128, 128, 0.15); "
-            "border-radius: 8px; }"
+            "QFrame { background-color: rgba(128, 128, 128, 0.2); "
+            "border-radius: 8px; padding: 8px; }"
         )
-        card_grid = QGridLayout(card)
-        card_grid.setContentsMargins(14, 12, 14, 12)
-        card_grid.setSpacing(6)
-        card_grid.setColumnStretch(1, 1)
         # Root hubs (usb1, usb2, etc.) are the motherboard's USB
         # controllers, not "devices" in the user-facing sense. Use
         # different labels depending on the entry type.
@@ -206,7 +212,7 @@ class DetailPane(QWidget):
             label = "Controller"
         else:
             label = "Device path"
-        _kv_grid(card_grid, [
+        _kv_list(card, [
             (label, dev.name),
             ("Product", dev.product),
             ("Manufacturer", dev.manufacturer),
@@ -219,19 +225,14 @@ class DetailPane(QWidget):
         ], bold_value=True)
         self._layout.addWidget(card)
 
-        # --- Technical details: compact two-column grid ---
-        # Subtle background overlay, slightly more transparent than
-        # the identity card to create visual hierarchy.
+        # --- Technical details: compact list with separators ---
+        # Unified card background with separator lines between fields.
         tech = QFrame()
         tech.setFrameShape(QFrame.StyledPanel)
         tech.setStyleSheet(
-            "QFrame { background-color: rgba(128, 128, 128, 0.12); "
-            "border-radius: 8px; }"
+            "QFrame { background-color: rgba(128, 128, 128, 0.15); "
+            "border-radius: 8px; padding: 8px; }"
         )
-        tech_grid = QGridLayout(tech)
-        tech_grid.setContentsMargins(12, 10, 12, 10)
-        tech_grid.setSpacing(3)
-        tech_grid.setColumnStretch(1, 1)
 
         bcd = None
         if dev.bcd_usb:
@@ -243,7 +244,7 @@ class DetailPane(QWidget):
         if dev.max_power:
             power = f"{dev.max_power} mA (requested, not measured)"
 
-        _kv_grid(tech_grid, [
+        _kv_list(tech, [
             ("Device number", str(dev.devnum) if dev.devnum is not None else None),
             ("bcdUSB", bcd),
             ("Class", class_str),
