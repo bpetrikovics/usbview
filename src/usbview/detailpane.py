@@ -158,7 +158,11 @@ class DetailPane(QWidget):
         if dev.name.startswith("usb"):
             attrs.append(("Controller", dev.name))
         else:
-            attrs.append(("Device path", dev.name))
+            # Combine device path and device number into one field
+            if dev.devnum is not None:
+                attrs.append(("Device", f"{dev.name}:{dev.devnum}"))
+            else:
+                attrs.append(("Device", dev.name))
         if dev.product:
             attrs.append(("Product", dev.product))
         if dev.manufacturer:
@@ -167,8 +171,6 @@ class DetailPane(QWidget):
             attrs.append(("VID:PID", f"{dev.id_vendor}:{dev.id_product}"))
         if dev.serial:
             attrs.append(("Serial", dev.serial))
-        if dev.devnum is not None:
-            attrs.append(("Device number", str(dev.devnum)))
         if dev.bcd_usb:
             attrs.append(("USB spec", f"USB {dev.bcd_usb}"))
         if dev.device_class:
