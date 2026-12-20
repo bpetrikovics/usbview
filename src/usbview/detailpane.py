@@ -42,10 +42,30 @@ def _speed_badge_color(speed: float | None) -> str:
 def _speed_label(speed: float | None) -> str:
     """Human-readable speed label."""
     if speed is None:
-        return "unknown speed"
+        return "unknown"
     if speed >= 1000:
-        return f"{int(speed / 1000)} GBit"
-    return f"{int(speed)} MBit"
+        return f"{int(speed / 1000)} Gbit/s"
+    return f"{int(speed)} Mbit/s"
+
+
+def _generation_label(speed: float | None) -> str:
+    """Name the USB generation for a negotiated link speed.
+
+    This maps the sysfs `speed` value to the generation it implies.
+    It is a derived label, not a separate fact: 480 Mbit/s *is*
+    USB 2.0 High-Speed.
+    """
+    if speed is None:
+        return "unknown"
+    names = {
+        1.5: "USB 1.1 Low-Speed",
+        12: "USB 1.1 Full-Speed",
+        480: "USB 2.0 High-Speed",
+        5000: "USB 3.0/3.1 Gen 1 Super-Speed",
+        10000: "USB 3.1 Gen 2 Super-Speed+",
+        20000: "USB 3.2 Gen 2x2 Super-Speed+",
+    }
+    return names.get(speed, "unknown generation")
 
 
 def _kv_grid(parent_layout: QGridLayout, pairs: list[tuple[str, str]],
@@ -142,25 +162,25 @@ class DetailPane(QWidget):
             subtitle.setWordWrap(True)
             self._layout.addWidget(subtitle)
 
-        # --- Speed badge: coloured pill ---
-        badge_row = QHBoxLayout()
-        badge_row.setSpacing(8)
-        badge = QLabel(f"  USB speed: {_speed_label(dev.speed)}  ")
-        badge.setStyleSheet(
-            f"QLabel {{ background-color: {_speed_badge_color(dev.speed)};"
-            " color: white; padding: 4px 6px; border-radius: 6px;"
-            " font-weight: bold; }"
-        )
-        badge_row.addWidget(badge)
-        if dev.usb_type:
-            type_badge = QLabel(f"  {dev.usb_type}  ")
-            type_badge.setStyleSheet(
-                "QLabel { background-color: #607d8b; color: white;"
-                " padding: 4px 6px; border-radius: 6px; font-weight: bold; }"
-            )
-            badge_row.addWidget(type_badge)
-        badge_row.addStretch()
-        self._layout.addLayout(badge_row)
+        # --- Connection speed: one clear statement, not two badges.
+        # The old version showed "USB speed: 12 MBit" AND "USB 1.1
+        # (Full)" side by side — the same fact twice, in two different
+        # vocabularies, which read as two different pieces of data.
+        # USB 1.1 *means* 12 Mbit/s; there is no separate "USB 1.1" fact
+        # to display.
+        speed_text = _speed_label(dev.speed)
+        gen_text = _generation_label(dev.speed)
+        caption = QLabel(f"Connection speed:  {speed_text}")
+        cap_font = QFont()
+        cap_font.setPointSize(13)
+        caption.setFont(cap_font)
+        self._layout.addWidget(caption)
+
+        detail = QLabel(f"This device connects at {speed_text} — "
+                        f"{gen_text} standard.")
+        detail.setWordWrap(True)
+        detail.setStyleSheet("color: #757575;")
+        self._layout.addWidget(detail)
 
         # --- Identity card: key facts ---
         # No background color: rely on the frame + palette so the
