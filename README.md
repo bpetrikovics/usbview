@@ -6,6 +6,8 @@ Renders the live USB device tree — controller, root hubs, hubs and devices —
 as an interactive diagram, with per-device detail, speed, USB type and
 fixed/removable indicators. Read-only, sysfs-only: no root, no libusb.
 
+Disclaimer: Code was written by Qwen4 35b a3b, as a harness/model test.
+
 ## Install
 
 ```sh
