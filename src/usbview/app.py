@@ -42,6 +42,7 @@ _KIND_ICONS = {
     "audio": "speaker",
     "mass storage": "database",
     "image": "database",
+    "infrastructure": "router",  # root hubs (motherboard controllers)
 }
 # Everything unrecognised, including vendor-specific, uses the
 # generic USB icon.
@@ -215,10 +216,11 @@ class UsbViewWindow(QMainWindow):
             item.setText(0, _node_label(dev))
             item.setToolTip(0, _node_tooltip(dev))
             # Root hubs (usb1, usb2, etc.) are the motherboard's USB
-            # controllers. Use the generic USB icon to distinguish them
-            # from regular devices, which use kind-specific icons.
+            # controllers, not regular devices. Use the router icon to
+            # represent "infrastructure" — the router metaphor works
+            # even though these aren't network routers.
             if name.startswith("usb"):
-                item.setIcon(0, _kind_icon(None))  # generic USB icon
+                item.setIcon(0, _kind_icon("infrastructure"))
             else:
                 item.setIcon(0, _kind_icon(dev.kind))
             item.setData(0, Qt.UserRole, name)
