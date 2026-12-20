@@ -197,8 +197,15 @@ class DetailPane(QWidget):
         card_grid.setContentsMargins(14, 12, 14, 12)
         card_grid.setSpacing(6)
         card_grid.setColumnStretch(1, 1)
+        # Root hubs (usb1, usb2, etc.) are the motherboard's USB
+        # controllers, not "devices" in the user-facing sense. Use
+        # different labels depending on the entry type.
+        if dev.name.startswith("usb"):
+            label = "Controller"
+        else:
+            label = "Device path"
         _kv_grid(card_grid, [
-            ("Device path", dev.name),
+            (label, dev.name),
             ("Product", dev.product),
             ("Manufacturer", dev.manufacturer),
             (
