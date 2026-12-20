@@ -146,12 +146,20 @@ class DetailPane(QWidget):
         title.setWordWrap(True)
         self._layout.addWidget(title)
 
-        # --- Subtitle: product + manufacturer ---
+        # --- Subtitle: product + manufacturer + USB generation ---
         subtitle_parts = []
         if dev.product and dev.product != dev.name:
             subtitle_parts.append(dev.product)
         if dev.manufacturer:
             subtitle_parts.append(dev.manufacturer)
+        # The USB generation is useful context, not a separate badge.
+        # Show it as a third element in the subtitle line.
+        if dev.speed is not None:
+            gen = _generation_label(dev.speed)
+            # Strip the "USB " prefix if it's already implied by context
+            if not gen.startswith("USB "):
+                gen = f"USB {gen}"
+            subtitle_parts.append(gen)
         if subtitle_parts:
             subtitle = QLabel(" · ".join(subtitle_parts))
             # No color: palette default is readable on any theme.
