@@ -30,7 +30,9 @@ from .detailpane import DetailPane
 
 _ICON_DIR = Path(__file__).parent / "icons"
 
-# Kind to icon mapping (FR15)
+# Kind to icon mapping (FR15). "vendor-specific" has no reliable
+# meaning (it just means "no interface class"); use the generic USB
+# icon rather than implying storage.
 _KIND_ICONS = {
     "hub": "usb-port",
     "keyboard": "keyboard",
@@ -40,13 +42,15 @@ _KIND_ICONS = {
     "audio": "speaker",
     "mass storage": "database",
     "image": "database",
-    "vendor-specific": "database",
 }
+# Everything unrecognised, including vendor-specific, uses the
+# generic USB icon.
+_DEFAULT_ICON = "usb"
 
 
 def _kind_icon(kind: str | None) -> QIcon:
     """Load an icon for the given kind, falling back to the generic USB icon."""
-    icon_name = _KIND_ICONS.get(kind, "usb") if kind else "usb"
+    icon_name = _KIND_ICONS.get(kind, _DEFAULT_ICON) if kind else _DEFAULT_ICON
     svg_path = _ICON_DIR / f"{icon_name}.svg"
     if svg_path.exists():
         return QIcon(str(svg_path))
@@ -57,7 +61,13 @@ def _node_label(dev) -> str:
     """Plain-text label for a tree node: name · product · speed · type.
 
     QTreeWidgetItem does not render HTML, so this is plain text.
-    Removable is shown only when it's "fixed" or "removable", not "unknown".
+
+    Note: the `removable` sysfs flag is deliberately NOT shown here.
+    It describes whether the device is removable *media* (card reader,
+    thumb drive), not whether it is an external device. sysfs has no
+    internal/external signal, so showing this badge would imply a
+    distinction the data cannot make (SPEC N5). It remains available
+    in the details pane for anyone who needs the raw value.
     """
     parts = [dev.name]
     if dev.product:
@@ -68,8 +78,6 @@ def _node_label(dev) -> str:
         # Simplify: "USB 2.0" instead of "USB 1.1 (Full)"
         simple_type = dev.usb_type.replace(" (Full)", "").replace(" (Low)", "")
         parts.append(simple_type)
-    if dev.removable and dev.removable != "unknown":
-        parts.append(f"[{dev.removable}]")
     return " · ".join(parts)
 
 

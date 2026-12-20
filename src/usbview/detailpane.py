@@ -64,6 +64,16 @@ class DetailPane(QWidget):
             ("Serial", dev.serial),
         ]
 
+        # Explain what the removable flag actually means, so nobody
+        # reads it as internal-vs-external (sysfs has no such signal).
+        removable_note = QLabel(
+            'Note: "Removable" describes removable media (card reader, '
+            'thumb drive), not whether the device is external. sysfs has '
+            'no internal/external signal.'
+        )
+        removable_note.setWordWrap(True)
+        self._group_layout.addWidget(removable_note)
+
         for label, value in attrs:
             if value is None:
                 continue
