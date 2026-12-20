@@ -67,15 +67,16 @@ class NodeItem(QGraphicsItem):
         text = pal.color(pal.ColorRole.WindowText)
 
         # Card body: use a contrasting background that stands out
-        # On dark themes: use a slightly lighter background
-        # On light themes: use a slightly darker background
-        is_dark = window.lightness() < 128
+        # Detect dark theme by checking if window is darker than mid-gray
+        is_dark = window.lightness() < 160  # More lenient threshold
         if is_dark:
-            bg = window.lighter(140)  # Lighter than window for dark themes
-            border = window.lighter(220)  # Even lighter for borders
+            # Dark theme: use a noticeably lighter background
+            bg = window.lighter(160)
+            border = window.lighter(240)
         else:
-            bg = window.darker(120)  # Darker than window for light themes
-            border = window.darker(160)
+            # Light theme: use a slightly darker background
+            bg = window.darker(130)
+            border = window.darker(180)
         
         painter.setPen(QPen(border, 1.5))
         painter.setBrush(bg)
@@ -85,8 +86,6 @@ class NodeItem(QGraphicsItem):
         painter.setPen(Qt.NoPen)
         painter.setBrush(self._accent)
         painter.drawRoundedRect(QRectF(0, 0, 5, NODE_H), 2, 2)
-        painter.setBrush(pal.color(pal.ColorRole.Base))
-        painter.drawRect(QRectF(5, 1, NODE_W - 6, NODE_H - 2))
 
         # Text
         painter.setPen(text)
