@@ -162,25 +162,23 @@ class DetailPane(QWidget):
             subtitle.setWordWrap(True)
             self._layout.addWidget(subtitle)
 
-        # --- Connection speed: one clear statement, not two badges.
-        # The old version showed "USB speed: 12 MBit" AND "USB 1.1
-        # (Full)" side by side — the same fact twice, in two different
-        # vocabularies, which read as two different pieces of data.
-        # USB 1.1 *means* 12 Mbit/s; there is no separate "USB 1.1" fact
-        # to display.
-        speed_text = _speed_label(dev.speed)
-        gen_text = _generation_label(dev.speed)
-        caption = QLabel(f"Connection speed:  {speed_text}")
-        cap_font = QFont()
-        cap_font.setPointSize(13)
-        caption.setFont(cap_font)
-        self._layout.addWidget(caption)
-
-        detail = QLabel(f"This device connects at {speed_text} — "
-                        f"{gen_text} standard.")
-        detail.setWordWrap(True)
-        detail.setStyleSheet("color: #757575;")
-        self._layout.addWidget(detail)
+        # --- Speed badges: keep the visual style, fix the information.
+        # The previous version showed "USB speed: 12 MBit" AND
+        # "USB 1.1 (Full)" — two badges for one fact, which was
+        # confusing. The badges themselves were fine; only the info
+        # was wrong. Now: one badge, unambiguous label.
+        if dev.speed is not None:
+            badge = QLabel(f"  {_speed_label(dev.speed)}  ")
+            badge.setStyleSheet(
+                f"QLabel {{ background-color: {_speed_badge_color(dev.speed)};"
+                " color: white; padding: 4px 6px; border-radius: 6px;"
+                " font-weight: bold; }"
+            )
+            badge_row = QHBoxLayout()
+            badge_row.setSpacing(8)
+            badge_row.addWidget(badge)
+            badge_row.addStretch()
+            self._layout.addLayout(badge_row)
 
         # --- Identity card: key facts ---
         # No background color: rely on the frame + palette so the
