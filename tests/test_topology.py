@@ -95,8 +95,12 @@ def test_kind_keyboard():
     assert derive_kind([("03", "01", "01"), ("03", "01", "02")]) == "keyboard"
 
 
+def test_kind_mouse():
+    assert derive_kind([("03", "01", "02")]) == "mouse"
+
+
 def test_kind_hid_input():
-    assert derive_kind([("03", "01", "01")]) == "HID input device"
+    assert derive_kind([("03", "00", "00")]) == "HID input device"
 
 
 def test_kind_audio():
@@ -110,7 +114,7 @@ def test_kind_mass_storage():
 def test_kind_does_not_depend_on_interface_order():
     # A keyboard whose vendor-specific interface happens to be
     # reported first must still be a keyboard, not "vendor-specific".
-    keyboard = [("03", "01", "02")]
+    keyboard = [("03", "01", "01")]
     vendor = [("ff", "00", "00")]
     assert derive_kind(keyboard + vendor) == "keyboard"
     assert derive_kind(vendor + keyboard) == "keyboard"
@@ -146,3 +150,14 @@ def test_generation_label_is_none_for_unknown_speed():
     assert _generation_label(480) == "USB 2.0 High-Speed"
     assert _generation_label(110) is None
     assert _generation_label(None) is None
+
+def test_usb_spec_is_read_from_the_version_attribute(tmp_path):
+    from usbview.topology import scan_devices
+
+    (tmp_path / "usb1").mkdir()
+    (tmp_path / "usb1" / "version").write_text(" 3.20\n")
+
+    dev = scan_devices(tmp_path).devices["usb1"]
+
+    assert dev.bcd_usb == "3.20"
+    assert dev.usb_type == "USB 3.2"

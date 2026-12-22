@@ -21,6 +21,7 @@ _ICON_DIR = Path(__file__).parent / "icons"
 _KIND_ICONS = {
     "hub": "usb-port",
     "keyboard": "keyboard",
+    "mouse": "mouse",
     "HID input device": "keyboard",
     "HID interface": "keyboard",
     "wireless": "wifi",

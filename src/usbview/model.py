@@ -159,7 +159,8 @@ def derive_usb_type(speed: int | None, bcd_usb: str | None) -> str | None:
             else:
                 major_str, _, minor_str = s.partition(".")
                 major = int(major_str)
-                minor = int(minor_str) if minor_str else 0
+                # "3.20" is USB 3.2: only the first digit is the minor.
+                minor = int(minor_str[:1]) if minor_str else 0
         except ValueError:
             return None
         return f"USB {major}.{minor}"
@@ -196,13 +197,13 @@ def derive_kind(triplets: list[tuple[str, str, str]]) -> str | None:
         elif c == "ff":
             kinds.add("vendor-specific")
         elif c == "03":
-            # Boot-protocol HID keyboard is more specific than plain HID.
-            kinds.add("keyboard" if (sub, proto) == ("01", "02")
-                      else "HID input device")
+            # Boot-interface protocol: 1 is keyboard, 2 is mouse.
+            kinds.add({("01", "01"): "keyboard", ("01", "02"): "mouse"}
+                      .get((sub, proto), "HID input device"))
 
     # Most specific first. "vendor-specific" is only a last resort: it
     # means "no recognised interface class", not a device type.
-    for preferred in ("keyboard", "hub", "wireless", "audio",
+    for preferred in ("keyboard", "mouse", "hub", "wireless", "audio",
                       "mass storage", "image", "HID input device",
                       "vendor-specific"):
         if preferred in kinds:

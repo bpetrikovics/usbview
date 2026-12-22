@@ -42,12 +42,8 @@ def _node_label(dev) -> str:
 
     QTreeWidgetItem does not render HTML, so this is plain text.
 
-    The `removable` sysfs flag is deliberately NOT shown here. It
-    describes whether the device has removable *media* (card reader,
-    thumb drive), not whether it is an external device. sysfs has no
-    internal/external signal, so a badge here would imply a
-    distinction the data cannot make (SPEC N5). It is shown in the
-    details pane instead, where the raw value is visible.
+    The `removable` sysfs flag is left to the tooltip and details pane
+    to keep the row short.
     """
     parts = [dev.name]
     if dev.product:
@@ -90,6 +86,8 @@ class UsbViewWindow(QMainWindow):
 
         self._topology = Topology()
         self._selected_device = None
+        # Names of the tree branches the user has collapsed.
+        self._collapsed: set[str] = set()
 
         # Create tabbed interface
         self._tab_widget = QTabWidget()
@@ -179,6 +177,14 @@ class UsbViewWindow(QMainWindow):
         if current is not None:
             previously = current.data(0, Qt.UserRole)
 
+        # Likewise remember collapsed branches (FR4).
+        for item in self._tree.findItems("", Qt.MatchContains | Qt.MatchRecursive):
+            name = item.data(0, Qt.UserRole)
+            if item.isExpanded() or not item.childCount():
+                self._collapsed.discard(name)
+            else:
+                self._collapsed.add(name)
+
         self._tree.clear()
         items: dict[str, QTreeWidgetItem] = {}
 
@@ -215,6 +221,11 @@ class UsbViewWindow(QMainWindow):
             item = items.get(previously)
             if item is not None:
                 self._tree.setCurrentItem(item)
+
+        # Collapse last: selecting an item expands its ancestors.
+        for name in self._collapsed:
+            if name in items:
+                items[name].setExpanded(False)
 
         # Update the graph view
         if hasattr(self, '_graph_view'):

@@ -50,8 +50,8 @@ _CLASS_LABELS = {
     ("02", "01", "01"): "communications (Ethernet)",
     ("02", "02", "00"): "communications (AT command)",
     ("03", "00", "00"): "HID",
-    ("03", "01", "01"): "HID (boot)",
-    ("03", "01", "02"): "HID (keyboard)",
+    ("03", "01", "01"): "HID (keyboard)",
+    ("03", "01", "02"): "HID (mouse)",
     ("05", "00", "00"): "physical",
     ("06", "01", "01"): "image (still capture)",
     ("06", "02", "01"): "image (scanner)",
@@ -213,11 +213,11 @@ class DetailPane(QWidget):
             else:
                 status = "Authorized (allowed to communicate)"
             attrs.append(("Status", status))
-        if dev.removable and dev.removable != "unknown":
-            if dev.removable == "removable":
-                attrs.append(("Removable media", "yes"))
-            elif dev.removable == "fixed":
-                attrs.append(("Removable media", "no"))
+        # Whether the device itself can be unplugged from the machine.
+        if dev.removable == "removable":
+            attrs.append(("Removable", "yes"))
+        elif dev.removable == "fixed":
+            attrs.append(("Removable", "no (fixed)"))
 
         # Add each attribute as a key-value row in the grid
         row = 0
@@ -231,17 +231,5 @@ class DetailPane(QWidget):
             row += 1
 
         self._outer.addWidget(card)
-
-        # --- Footnote: what "removable" means ---
-        note = QLabel(
-            '"Removable media" describes removable media (card readers, '
-            'thumb drives) — not whether the device is external. '
-            'sysfs has no internal/external signal.'
-        )
-        note.setWordWrap(True)
-        note_font = QFont()
-        note_font.setPointSize(9)
-        note.setFont(note_font)
-        self._outer.addWidget(note)
 
         self._outer.addStretch()

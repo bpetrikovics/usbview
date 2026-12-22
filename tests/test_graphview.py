@@ -266,7 +266,7 @@ def test_every_bundled_icon_renders(qapp):
     from usbview import icons as iconset
     from PySide6.QtCore import QSize
 
-    for kind in ("hub", "keyboard", "HID input device", "wireless",
+    for kind in ("hub", "keyboard", "mouse", "HID input device", "wireless",
                  "audio", "mass storage", "image", "vendor-specific", None):
         pm = iconset.kind_icon(kind).pixmap(QSize(20, 20))
         assert not pm.isNull(), f"no icon for kind {kind!r}"
