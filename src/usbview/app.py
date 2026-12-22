@@ -26,7 +26,6 @@ from PySide6.QtCore import Qt, QSize, QTimer, QThread, Signal
 
 from .topology import scan_devices
 from .model import Topology, speed_label, usb_type_label
-from .config import load_config
 from .detailpane import DetailPane
 from .watcher import UsbWatcher
 from .graphview import TopologyGraphView
@@ -89,7 +88,6 @@ class UsbViewWindow(QMainWindow):
         self.setWindowTitle("usbview — USB bus viewer")
         self.setGeometry(100, 100, 1200, 700)
 
-        self._cfg = load_config()
         self._topology = Topology()
         self._selected_device = None
 
